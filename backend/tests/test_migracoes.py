@@ -43,3 +43,13 @@ def test_app_main_importa():
     }
     assert esperadas <= rotas
     assert os.environ["CHOOSEN_ENV"] == "test"
+
+
+def test_migration_de_cobranca_sobe_e_desce(tmp_path, monkeypatch):
+    url = f"sqlite:///{(tmp_path / 'cobranca.db').as_posix()}"
+    monkeypatch.setenv("CHOOSEN_COBRANCA_DATABASE_URL", url)
+    config = Config(str(ALEMBIC_INI), ini_section="cobranca")
+    command.upgrade(config, "head")
+    assert {"consumo", "mensagem_enviada", "mensagem_recebida"} <= _tabelas(url)
+    command.downgrade(config, "base")
+    assert "consumo" not in _tabelas(url)

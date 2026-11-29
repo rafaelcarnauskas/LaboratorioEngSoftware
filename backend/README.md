@@ -19,6 +19,7 @@ Todas as dependências em `requirements.txt` têm versão fixa (`==`). Duas mere
 
 - `psycopg[binary]`: driver do PostgreSQL (`postgresql://` vira `postgresql+psycopg://`).
 - `tzdata`: base de fusos horários para `ZoneInfo("America/Sao_Paulo")` no Windows, usada pelo `historico`.
+- `segno`: QR code (SVG) do PIX simulado da `cobranca`.
 
 ## Configuração
 
@@ -33,8 +34,11 @@ Lida de variáveis de ambiente em `app/core/config.py`. Valor inválido interrom
 | `CHOOSEN_VIDEOS_DATABASE_URL` | `sqlite:///<backend>/choosen_videos.db` | Banco próprio dos Vídeos. |
 | `CHOOSEN_BUSCA_LISTAS_DATABASE_URL` | `sqlite:///<backend>/choosen_busca_listas.db` | Banco próprio da Busca e Listas. |
 | `CHOOSEN_HISTORICO_DATABASE_URL` | `sqlite:///<backend>/choosen_historico.db` | Banco próprio do Histórico. |
+| `CHOOSEN_COBRANCA_DATABASE_URL` | `sqlite:///<backend>/choosen_cobranca.db` | Banco próprio da Cobrança. |
+| `CHOOSEN_TARIFA_PARCIAL_CENTAVOS`, `CHOOSEN_TARIFA_COMPLETO_CENTAVOS`, `CHOOSEN_TARIFA_MINUTO_CENTAVOS` | `10` / `30` / `1` | Tarifas da Cobrança (vídeo parcial, vídeo completo, minuto assistido). |
+| `CHOOSEN_SMTP_HOST` (ou `SMTP_HOST`), `CHOOSEN_SMTP_PORT`, `CHOOSEN_SMTP_USUARIO`, `CHOOSEN_SMTP_SENHA`, `CHOOSEN_SMTP_REMETENTE` | (vazio), `587`, (vazio), (vazio), `cobranca@choosen.dev` | SMTP opcional da Cobrança. Sem host, o e-mail fica só em `email_saida` (veja `GET /api/v1/cobranca/caixa-de-saida`, admin). Com usuário, usa STARTTLS + login. |
 | `CHOOSEN_INFRA_URL` | (vazio) | Endereço da API de Dados Compartilhados. Vazio: os serviços a chamam no mesmo processo. Preenchido (ex.: `http://localhost:8000`): por HTTP, com as credenciais abaixo. |
-| `CHOOSEN_CREDENCIAL_<SERVICO>` | (vazio) | Credencial de cada serviço na API HTTP (`AUTENTICACAO`, `COMUNIDADES`, `VIDEOS`, `BUSCA_LISTAS`, `HISTORICO`). O banco guarda só o SHA-256. Sem ela, o serviço não usa a API por HTTP. |
+| `CHOOSEN_CREDENCIAL_<SERVICO>` | (vazio) | Credencial de cada serviço na API HTTP (`AUTENTICACAO`, `COMUNIDADES`, `VIDEOS`, `BUSCA_LISTAS`, `HISTORICO`, `COBRANCA`). O banco guarda só o SHA-256. Sem ela, o serviço não usa a API por HTTP. |
 | `CHOOSEN_CORS_ORIGINS` | `http://localhost:5173` | Origens permitidas, separadas por vírgula (espaços nas pontas são ignorados). Se ausente, usa `CORS_ORIGINS`. |
 | `CHOOSEN_SESSION_TTL_MINUTES` | `10080` (7 dias) | Validade da sessão em minutos, inteiro de 1 a 525600. |
 | `CHOOSEN_FRONTEND_URL` | `http://localhost:5173` | Base do link de redefinição de senha. |
@@ -54,6 +58,7 @@ O sistema tem cinco microserviços. Cada um tem **um banco próprio**, que nenhu
 | `choosen_videos` | Vídeos | `video`, `curtida`, `comentario`, `avaliacao`, `reproducao` | `app/videos/modelo.py` |
 | `choosen_busca_listas` | Busca e Listas | `lista`, `item_lista`, `indice_busca` | `app/busca_listas/modelo.py` |
 | `choosen_historico` | Histórico | `visualizacao`, `preferencia_tempo` | `app/historico/modelo.py` |
+| `choosen_cobranca` | Cobrança | `consumo`, `fatura`, `email_saida` | `app/cobranca/modelo.py` |
 | `choosen_compartilhado` | Infraestrutura | `usuario_publico`, `comunidade_publica`, `nicho_publico`, `video_publico`; `servico`, `permissao`, `assinatura`, `mensagem`, `entrega` | `app/infraestrutura/modelo.py` |
 
 Todo banco próprio tem também `mensagem_enviada` (outbox: a mensagem é gravada na mesma transação da mudança e publicada depois do `commit`) e `mensagem_recebida` (ids já processados, para não aplicar a mesma mensagem duas vezes). Ver `app/mensageria/outbox.py`.
@@ -70,7 +75,7 @@ Referências para outro banco (por exemplo `lista.usuario_id`) são **lógicas**
 |---|---|---|
 | `usuario_publico` | Autenticação | Comunidades, Vídeos, Busca e Listas, Histórico |
 | `comunidade_publica`, `nicho_publico` | Comunidades | Vídeos, Busca e Listas |
-| `video_publico` | Vídeos | Busca e Listas, Histórico, Comunidades |
+| `video_publico` | Vídeos | Busca e Listas, Histórico, Comunidades, Cobrança |
 
 ### Mensagens
 
@@ -79,11 +84,12 @@ O barramento (`app/infraestrutura/barramento.py`) registra cada mensagem em `men
 | Mensagem | Publicada por | Assinantes | Efeito |
 |---|---|---|---|
 | `UsuarioCadastrado`, `PerfilAtualizado` | Autenticação | Infraestrutura | Grava `usuario_publico`. |
-| `UsuarioRemovido` | Autenticação | Infraestrutura, Comunidades, Vídeos, Busca e Listas, Histórico | Remove `usuario_publico` e os dados do usuário em cada serviço. |
+| `UsuarioRemovido` | Autenticação | Infraestrutura, Comunidades, Vídeos, Busca e Listas, Histórico, Cobrança | Remove `usuario_publico` e os dados do usuário em cada serviço. |
 | `ComunidadeCriada`, `ComunidadeAtualizada` | Comunidades | Infraestrutura | Grava `comunidade_publica` e `nicho_publico`. |
 | `MembroEntrou`, `MembroSaiu` | Comunidades | Infraestrutura | Atualiza `comunidade_publica.quantidade_membros`. |
 | `VideoPublicado`, `VideoAtualizado`, `VideoRemovido` | Vídeos | Infraestrutura, Busca e Listas | Atualiza `video_publico` e o `indice_busca`. |
 | `ReproducaoRegistrada` | Vídeos | Histórico | Soma a reprodução em `visualizacao`. |
+| `VisualizacaoRegistrada` | Histórico | Cobrança | Grava o incremento assistido em `consumo`. |
 
 Na autenticação, as mensagens de usuário saem de um evento `before_flush` (`app/autenticacao/mensagens.py`), então cadastro, edição de perfil, troca e redefinição de senha e semeadura publicam sem mudar `servico.py`. O conteúdo não tem e-mail, senha, sessões nem tokens.
 
@@ -111,6 +117,7 @@ Com a configuração padrão, isso cria os seis arquivos SQLite em `backend/`. C
 | `alembic -n videos upgrade head` | `CHOOSEN_VIDEOS_DATABASE_URL` | `alembic_version_videos` |
 | `alembic -n busca_listas upgrade head` | `CHOOSEN_BUSCA_LISTAS_DATABASE_URL` | `alembic_version_busca_listas` |
 | `alembic -n historico upgrade head` | `CHOOSEN_HISTORICO_DATABASE_URL` | `alembic_version_historico` |
+| `alembic -n cobranca upgrade head` | `CHOOSEN_COBRANCA_DATABASE_URL` | `alembic_version_cobranca` |
 
 Exemplo com PostgreSQL (um banco por serviço no mesmo servidor):
 
@@ -122,6 +129,7 @@ $env:CHOOSEN_COMUNIDADES_DATABASE_URL = "$base/choosen_comunidades"
 $env:CHOOSEN_VIDEOS_DATABASE_URL = "$base/choosen_videos"
 $env:CHOOSEN_BUSCA_LISTAS_DATABASE_URL = "$base/choosen_busca_listas"
 $env:CHOOSEN_HISTORICO_DATABASE_URL = "$base/choosen_historico"
+$env:CHOOSEN_COBRANCA_DATABASE_URL = "$base/choosen_cobranca"
 python -m app.db.migrar
 ```
 

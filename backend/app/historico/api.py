@@ -11,6 +11,7 @@ from app.core.relogio import obter_relogio, tempo_relativo
 from app.mensageria import ler_instante
 
 from . import servico
+from .modelo import RepositorioNaSessao
 
 router = APIRouter(prefix="/api/v1", tags=["historico"])
 
@@ -85,10 +86,13 @@ def _saida(v):
 
 
 @router.post("/historico/visualizacoes", response_model=VisualizacaoSaida, status_code=201)
-def registrar(entrada: VisualizacaoEntrada, usuario=Depends(usuario_atual),
-              repo=Depends(get_repositorio), agora=Depends(get_agora)):
-    v = servico.registrar_visualizacao(repo, usuario, entrada.findId, entrada.seconds,
-                                       entrada.watchedAt or agora)
+def registrar(entrada: VisualizacaoEntrada, request: Request, usuario=Depends(usuario_atual),
+              agora=Depends(get_agora)):
+    # Visualização e VisualizacaoRegistrada na mesma transação.
+    historico = request.app.state.plataforma.historico
+    with historico.fabrica.begin() as sessao:
+        v = servico.registrar_visualizacao(RepositorioNaSessao(sessao), usuario, entrada.findId,
+                                           entrada.seconds, entrada.watchedAt or agora, historico.outbox)
     return _saida(v)
 
 

@@ -11,6 +11,7 @@ import SystemAdmin from '../../2-comunidades/telas/SystemAdmin'
 import MyTimeView from '../../5-historico/telas/MyTime'
 import MinhasAvaliacoes from '../../3-videos/telas/MinhasAvaliacoes'
 import GestaoVideos from '../../3-videos/telas/GestaoVideos'
+import Faturas from '../../6-cobranca/telas/Faturas'
 
 const profileRoutes = {
   '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.' },
@@ -18,6 +19,7 @@ const profileRoutes = {
   '/profile/edit': { title: 'Editar perfil' },
   '/profile/password': { title: 'Alterar senha' },
   '/profile/plan': { title: 'Meu plano' },
+  '/profile/faturas': { title: 'Faturas' },
   '/profile/group-settings': { title: 'Configurações do grupo' },
   '/profile/notifications': { title: 'Notificações' },
   '/profile/whatsapp-alerts': { title: 'Alertas no WhatsApp' },
@@ -140,6 +142,10 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
       )
     }
     return <GestaoVideos onBack={() => onNavigate('/profile')} onCatalogoMudou={onCatalogoMudou} />
+  }
+
+  if (path === '/profile/faturas') {
+    return <Faturas onBack={() => onNavigate('/profile')} />
   }
 
   if (path === '/profile/plan') {
@@ -325,6 +331,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
 
           <ProfileSection id="profile-plan" title="PLANO">
             <ProfileAction icon="▣" label="Meu plano" onClick={() => onNavigate('/profile/plan')} />
+            <ProfileAction icon="▤" label="Faturas" onClick={() => onNavigate('/profile/faturas')} />
             <ProfileAction icon="♧" label="Configurações do grupo" onClick={() => onNavigate('/profile/group-settings')} />
           </ProfileSection>
 

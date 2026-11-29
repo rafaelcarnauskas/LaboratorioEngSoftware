@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.infraestrutura.catalogo import USUARIO_PUBLICO, VIDEO_PUBLICO
-from app.mensageria import ler_instante
+from app.mensageria import VISUALIZACAO_REGISTRADA, ler_instante
 
 from .modelo import LEMBRETES, PreferenciaTempo, RepositorioNaSessao, Visualizacao, apagar_usuario
 
@@ -91,13 +91,17 @@ def agrupar_historico(visualizacoes, agora):
 
 # --- operações usadas pela API ---
 
-def registrar_visualizacao(repo, usuario, find_id, segundos, assistido_em):
+def registrar_visualizacao(repo, usuario, find_id, segundos, assistido_em, outbox=None):
+    """Com ``outbox`` (e ``repo`` na sessão), publica VisualizacaoRegistrada com o incremento."""
     if not find_id:
         raise ValueError("findId vazio")
     if not 0 < segundos <= MAX_SEGUNDOS:
         raise ValueError("segundos fora do intervalo")
     atual = mesclar(repo.visualizacoes(usuario), Visualizacao(find_id, segundos, assistido_em))
     repo.salvar_visualizacoes(usuario, atual)
+    if outbox is not None:
+        outbox.registrar(repo.sessao, VISUALIZACAO_REGISTRADA, find_id,
+                         {"usuario_id": usuario, "video_id": find_id, "segundos": segundos})
     return next(v for v in atual if v.find_id == find_id)
 
 
@@ -189,12 +193,12 @@ def recomendados(repo, dados, usuario, limite=10):
 
 # --- consumidor de mensagens ---
 
-def ao_registrar_reproducao(sessao, mensagem):
+def ao_registrar_reproducao(sessao, mensagem, outbox=None):
     """ReproducaoRegistrada (Vídeos): soma à visualização do vídeo, como a rota do front."""
     c = mensagem.conteudo
     assistido_em = int(ler_instante(c["iniciada_em"]).timestamp() * 1000)
     registrar_visualizacao(RepositorioNaSessao(sessao), c["usuario_id"], c["video_id"],
-                           int(c["segundos_assistidos"]), assistido_em)
+                           int(c["segundos_assistidos"]), assistido_em, outbox)
 
 
 def ao_remover_usuario(sessao, mensagem):

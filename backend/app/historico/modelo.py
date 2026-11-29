@@ -57,7 +57,7 @@ class PreferenciaTabela(BaseHistorico):
 
 
 class MensagemEnviada(MensagemEnviadaMixin, BaseHistorico):
-    """Histórico não publica mensagens; a tabela existe em todo banco próprio."""
+    """Publica VisualizacaoRegistrada (consumida pela Cobrança)."""
 
 
 class MensagemRecebida(MensagemRecebidaMixin, BaseHistorico):
@@ -145,6 +145,7 @@ class RepositorioNaSessao:
 
     def __init__(self, sessao: Session):
         self._s = sessao
+        self.sessao = sessao  # para o outbox gravar na mesma transação
 
     def visualizacoes(self, usuario):
         return _visualizacoes(self._s, usuario)

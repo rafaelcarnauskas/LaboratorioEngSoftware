@@ -50,6 +50,7 @@ class Configuracao(BaseSettings):
     videos_database_url: str = _sqlite_padrao("videos")
     busca_listas_database_url: str = _sqlite_padrao("busca_listas")
     historico_database_url: str = _sqlite_padrao("historico")
+    cobranca_database_url: str = _sqlite_padrao("cobranca")
     # Endereço da API de Dados Compartilhados. Sem ele, os serviços a chamam no
     # mesmo processo; com ele, por HTTP (cabeçalhos X-Servico e X-Credencial).
     infra_url: str | None = None
@@ -59,6 +60,17 @@ class Configuracao(BaseSettings):
     credencial_videos: str | None = None
     credencial_busca_listas: str | None = None
     credencial_historico: str | None = None
+    credencial_cobranca: str | None = None
+    # Tarifas da Cobrança, em centavos (CHOOSEN_TARIFA_*). Valores ?? verify.
+    tarifa_parcial_centavos: int = Field(default=10, ge=0)
+    tarifa_completo_centavos: int = Field(default=30, ge=0)
+    tarifa_minuto_centavos: int = Field(default=1, ge=0)
+    # SMTP opcional da Cobrança: sem host, o e-mail fica só na caixa de saída local.
+    smtp_host: str | None = Field(default=None, validation_alias=AliasChoices("CHOOSEN_SMTP_HOST", "SMTP_HOST"))
+    smtp_port: int = 587
+    smtp_usuario: str | None = None
+    smtp_senha: str | None = None
+    smtp_remetente: str = "cobranca@choosen.dev"
 
     @field_validator("session_ttl_minutes", mode="before")
     @classmethod
@@ -78,7 +90,7 @@ class Configuracao(BaseSettings):
         return normalizar_url_postgres(valor)
 
     @field_validator("shared_database_url", "comunidades_database_url", "videos_database_url",
-                     "busca_listas_database_url", "historico_database_url")
+                     "busca_listas_database_url", "historico_database_url", "cobranca_database_url")
     @classmethod
     def _normalizar_urls_dos_servicos(cls, valor: str) -> str:
         return normalizar_url_postgres(valor)
@@ -100,6 +112,7 @@ class Configuracao(BaseSettings):
             "videos": self.videos_database_url,
             "busca_listas": self.busca_listas_database_url,
             "historico": self.historico_database_url,
+            "cobranca": self.cobranca_database_url,
             "infraestrutura": self.shared_database_url,
         }
 
@@ -111,6 +124,7 @@ class Configuracao(BaseSettings):
             "videos": self.credencial_videos,
             "busca_listas": self.credencial_busca_listas,
             "historico": self.credencial_historico,
+            "cobranca": self.credencial_cobranca,
         }
         return {servico: c for servico, c in valores.items() if c}
 

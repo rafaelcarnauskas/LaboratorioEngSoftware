@@ -1,4 +1,4 @@
-"""Fixtures: os seis bancos em SQLite temporário, criados pelas migrations.
+"""Fixtures: os sete bancos em SQLite temporário, criados pelas migrations.
 
 Rode em ``backend/``: ``python -m pytest tests``. As migrations rodam uma vez por
 sessão; cada teste recebe uma cópia dos arquivos e um ``create_app()`` novo.
@@ -25,6 +25,7 @@ BANCOS = {
     "CHOOSEN_VIDEOS_DATABASE_URL": "videos.db",
     "CHOOSEN_BUSCA_LISTAS_DATABASE_URL": "busca_listas.db",
     "CHOOSEN_HISTORICO_DATABASE_URL": "historico.db",
+    "CHOOSEN_COBRANCA_DATABASE_URL": "cobranca.db",
 }
 
 

@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from app.autenticacao.api import obter_usuario_atual, obter_usuario_opcional, router as autenticacao_router
 from app.autenticacao.servico import ErroDominio
 from app.busca_listas.api import router as busca_listas_router
+from app.cobranca.api import router as cobranca_router
 from app.comunidades.api import router as comunidades_router
 from app.core.config import carregar_configuracao
 from app.historico.api import router as historico_router
@@ -140,6 +141,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(historico_router)  # já tem o prefixo /api/v1
     app.include_router(busca_listas_router)  # já tem o prefixo /api/v1
+    app.include_router(cobranca_router)  # já tem o prefixo /api/v1
     app.include_router(
         create_videos_router(plataforma.videos, plataforma.reproducoes, obter_usuario_atual,
                              obter_usuario_opcional)
