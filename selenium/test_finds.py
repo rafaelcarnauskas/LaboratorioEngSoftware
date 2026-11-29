@@ -61,6 +61,8 @@ class TestFinds(unittest.TestCase):
         find = self.driver.find_element(By.CSS_SELECTOR, PRIMEIRO_FIND)
         campo_comentario = self.abrir_comentarios(find)
 
+        contador = find.find_element(By.CSS_SELECTOR, '[data-testid="abrir-comentarios"] span')
+        antes = int(contador.text)
         campo_comentario.send_keys("Que jogo!")
         find.find_element(By.CSS_SELECTOR, '[data-testid="acao-principal"]').click()
 
@@ -77,8 +79,8 @@ class TestFinds(unittest.TestCase):
         self.assertEqual(len(comentarios), 1)
         self.assertEqual(comentarios[0].text, "mendesvictor Que jogo!")
 
-        contador = find.find_element(By.CSS_SELECTOR, '[data-testid="abrir-comentarios"] span')
-        self.assertEqual(contador.text, "101")
+        # Com a API real, o contador vem do Backend: só cresce um.
+        self.assertEqual(int(contador.text), antes + 1)
 
         self.assertEqual(campo_comentario.get_attribute("value"), "")
 
