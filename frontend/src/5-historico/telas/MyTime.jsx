@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { limitOptions, myTimeSummary } from '../orquestrador'
+import { apiAtiva } from '../servico'
+import CategoriasPreferidas from './CategoriasPreferidas'
 
 // Fallback para qualquer montagem sem as props (`App.jsx` repassa o `useMyTime`):
 // a tela renderiza com os padrões do Servico_Tempo_Uso e os controles ficam
@@ -83,6 +85,7 @@ function MyTimeView({ events = [], myTime = fallbackMyTime, onBack }) {
               {weekUsage.map((day) => <div className="weekly-bar-item" key={day.dayKey}><span className={day.current ? 'weekly-value is-current' : 'weekly-value'}>{day.minutes}</span><div className="weekly-bar-track"><span className={day.current ? 'weekly-bar is-current' : 'weekly-bar'} style={{ height: `${(day.minutes / chartMax) * 100}%` }} /></div><span className="weekly-day">{day.day}</span></div>)}
             </div>
           </section>
+          {apiAtiva && <CategoriasPreferidas />}
           <section className="time-card rewards-card"><h2>Recompensas de bem-estar digital</h2><div className="reward-content"><div className="reward-badge" aria-hidden="true">✦</div><div><strong>Selo Equilíbrio nos Estudos</strong><p>Você ficou dentro do seu limite em {balancedDays} dos últimos 7 dias. Excelente trabalho mantendo o foco!</p></div></div></section>
         </div>
       </div>

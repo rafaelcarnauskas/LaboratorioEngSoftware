@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { findCommunity } from '../../2-comunidades/orquestrador'
 import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../orquestrador'
+import { aplicarAvaliacao } from '../modelo/findsIndex'
+import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import commentIcon from '../../assets/finds/icons/comment.svg'
 import shareIcon from '../../assets/finds/icons/share.svg'
@@ -187,6 +189,16 @@ function FindPost({
             )}
           </div>
           <p className="finds-time">{find.postedAt}</p>
+          <AvaliacaoEstrelas
+            videoId={find.id}
+            media={find.mediaAvaliacao ?? null}
+            total={find.totalAvaliacoes ?? 0}
+            minha={find.minhaAvaliacao ?? null}
+            comentario={find.meuComentario ?? null}
+            titulo={find.title}
+            urlCompartilhar={findShareUrl(find)}
+            onAvaliado={aplicarAvaliacao}
+          />
         </div>
       </div>
 
@@ -316,18 +328,19 @@ const scrollKeys = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }
 // Permanência mínima para o find contar como visto.
 export const MIN_DWELL_MS = 3000
 
-// Teto por visualização individual. NÃO é teto do total acumulado por find:
-// o histórico soma as visualizações, então assistir dez vezes soma dez
-// visualizações. Este teto só existe para descartar permanências absurdas,
-// como uma aba esquecida aberta.
+// Teto por visualização individual quando a duração do vídeo não é conhecida
+// (finds de exemplo). NÃO é teto do total acumulado por find: o histórico soma
+// as visualizações. Com a duração conhecida, o teto é a própria duração, para
+// um vídeo assistido inteiro chegar a "assistido" (>= 90%) numa visualização.
 export const MAX_ATTRIBUTED_SECONDS = 90
 
 // Função pura exportada daqui porque é parte do contrato do rastreio desta
 // tela; o custo é perder fast refresh neste arquivo durante o dev.
 // eslint-disable-next-line react-refresh/only-export-components
-export function attributedSeconds(dwellMs) {
+export function attributedSeconds(dwellMs, durationSeconds) {
   if (!Number.isFinite(dwellMs) || dwellMs < MIN_DWELL_MS) return 0
-  return Math.min(Math.round(dwellMs / 1000), MAX_ATTRIBUTED_SECONDS)
+  const teto = Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : MAX_ATTRIBUTED_SECONDS
+  return Math.min(Math.round(dwellMs / 1000), teto)
 }
 
 // Qual find ocupa a maior parte da viewport. A rolagem nativa continua sendo o
@@ -360,16 +373,21 @@ function useFocusedFind(pageRef, findIds) {
 }
 
 // Na troca de foco, o find anterior é contabilizado se ficou tempo suficiente.
-function useWatchTracking(focusedId, onFindWatched) {
+function useWatchTracking(focusedId, onFindWatched, durations) {
   const startedAt = useRef(null)
   const previousId = useRef(null)
+  // Ref: trocar o mapa de durações não pode refazer os efeitos (contaria a visualização duas vezes).
+  const durationsRef = useRef(durations)
+  useEffect(() => {
+    durationsRef.current = durations
+  }, [durations])
 
   useEffect(() => {
     const now = Date.now()
     const previous = previousId.current
 
     if (previous !== null && startedAt.current !== null) {
-      const seconds = attributedSeconds(now - startedAt.current)
+      const seconds = attributedSeconds(now - startedAt.current, durationsRef.current.get(previous))
       if (seconds > 0) onFindWatched(previous, seconds)
     }
 
@@ -380,7 +398,7 @@ function useWatchTracking(focusedId, onFindWatched) {
   // Sair da tela de finds também fecha a visualização em andamento.
   useEffect(() => () => {
     if (previousId.current !== null && startedAt.current !== null) {
-      const seconds = attributedSeconds(Date.now() - startedAt.current)
+      const seconds = attributedSeconds(Date.now() - startedAt.current, durationsRef.current.get(previousId.current))
       if (seconds > 0) onFindWatched(previousId.current, seconds)
     }
   }, [onFindWatched])
@@ -460,8 +478,9 @@ function Finds({
   // Identidade estável enquanto o feed não muda, para o observer não ser
   // recriado a cada pintura.
   const findIds = useMemo(() => visibleFinds.map((find) => find.id), [visibleFinds])
+  const durations = useMemo(() => new Map(visibleFinds.map((find) => [find.id, find.duration])), [visibleFinds])
   const focusedId = useFocusedFind(pageRef, findIds)
-  useWatchTracking(focusedId, onFindWatched)
+  useWatchTracking(focusedId, onFindWatched, durations)
 
   // Abertura por find específico: o feed já nasce posicionado nele, antes da
   // primeira pintura, para não aparecer um salto de rolagem.

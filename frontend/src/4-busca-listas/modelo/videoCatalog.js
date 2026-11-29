@@ -55,5 +55,11 @@ export function presentVideo(apiVideo) {
     thumbnailClass: visual.thumbnailClass,
     artwork: visual.artwork,
     color: visual.color,
+    mediaAvaliacao: apiVideo.mediaAvaliacao ?? null,
+    totalAvaliacoes: apiVideo.totalAvaliacoes ?? 0,
   }
 }
+
+// Vídeo de `GET /videos` (Serviço de Vídeos) → mesmo formato das telas.
+export const presentCatalogVideo = (video) =>
+  presentVideo({ ...video, creator: video.author, durationSeconds: video.duration })

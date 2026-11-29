@@ -4,6 +4,7 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from app.infraestrutura.catalogo import USUARIO_PUBLICO, VIDEO_PUBLICO
 from app.mensageria import ler_instante
 
 from .modelo import LEMBRETES, PreferenciaTempo, RepositorioNaSessao, Visualizacao, apagar_usuario
@@ -135,6 +136,55 @@ def atualizar_preferencias(repo, usuario, limite_diario, lembretes):
     pref = PreferenciaTempo(limite_diario, dict(lembretes))
     repo.salvar_preferencia(usuario, pref)
     return pref
+
+
+# --- preferências por categoria ---
+# Categoria e duração vêm de video_publico (banco compartilhado), lidas pelo cliente do Histórico.
+
+def peso_visualizacao(segundos, duracao):
+    """clicado (<10% da duração) = 1, parcial (10–89%) = 2, assistido (>=90%) = 3."""
+    fracao = segundos / duracao if duracao > 0 else 0
+    if fracao >= 0.9:
+        return 3
+    if fracao >= 0.1:
+        return 2
+    return 1
+
+
+def _pontos(visualizacoes, videos):
+    pontos = {}
+    for v in visualizacoes:
+        video = videos.get(v.find_id)
+        if video is not None:
+            categoria = video["categoria"]
+            pontos[categoria] = pontos.get(categoria, 0) + peso_visualizacao(v.segundos, video["duracao_segundos"])
+    return pontos
+
+
+def preferencias_categorias(repo, dados, usuario):
+    visualizacoes = repo.visualizacoes(usuario)
+    ids = sorted({v.find_id for v in visualizacoes})
+    videos = {v["video_id"]: v for v in dados.listar(VIDEO_PUBLICO, video_id=ids)} if ids else {}
+    pontos = _pontos(visualizacoes, videos)
+    return [{"categoria": c, "pontos": p} for c, p in sorted(pontos.items(), key=lambda i: (-i[1], i[0]))]
+
+
+def recomendados(repo, dados, usuario, limite=10):
+    """Vídeos não vistos, das categorias de mais pontos para as de menos; empate: mais recente.
+    Sem histórico, sai só a ordem por mais recente."""
+    visualizacoes = repo.visualizacoes(usuario)
+    catalogo = {v["video_id"]: v for v in dados.listar(VIDEO_PUBLICO)}
+    pontos = _pontos(visualizacoes, catalogo)
+    vistos = {v.find_id for v in visualizacoes}
+    candidatos = sorted(
+        (v for v in catalogo.values() if v["video_id"] not in vistos),
+        key=lambda v: (-pontos.get(v["categoria"], 0), -ler_instante(v["publicado_em"]).timestamp(),
+                       v["video_id"]),
+    )[:limite]
+    autores = {a["usuario_id"]: a for a in dados.listar(
+        USUARIO_PUBLICO, usuario_id=sorted({v["autor_id"] for v in candidatos}))} if candidatos else {}
+    return [{**v, "autor": autores.get(v["autor_id"], {}), "pontos_categoria": pontos.get(v["categoria"], 0)}
+            for v in candidatos]
 
 
 # --- consumidor de mensagens ---

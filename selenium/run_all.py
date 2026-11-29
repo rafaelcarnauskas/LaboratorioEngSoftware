@@ -1,4 +1,4 @@
-"""Executa juntas as suítes Selenium (login, cadastro, telas principais e Finds), de qualquer diretório."""
+"""Executa juntas as suítes Selenium (login, cadastro, telas principais, Finds, avaliação, gestão de vídeos e preferências), de qualquer diretório."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -11,6 +11,9 @@ def main():
         ("tests_cadastro", pasta / "test_cadastro.py"),
         ("tests_app", pasta / "test_app.py"),
         ("tests_finds", pasta / "test_finds.py"),
+        ("tests_avaliacao", pasta / "test_avaliacao.py"),
+        ("tests_gestao_videos", pasta / "test_gestao_videos.py"),
+        ("tests_preferencias", pasta / "test_preferencias.py"),
     )
     suite = unittest.TestSuite()
     for name, path in test_files:

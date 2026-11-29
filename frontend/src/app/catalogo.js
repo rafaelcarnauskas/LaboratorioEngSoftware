@@ -26,8 +26,10 @@ function categoriasPorComunidade(lista) {
   )
 }
 
-export async function carregarCatalogo() {
+// `aindaValido`: falso quando a sessão mudou durante a busca (logout/401); aí nada é trocado.
+export async function carregarCatalogo({ aindaValido = () => true } = {}) {
   const [videos, comunidades] = await Promise.allSettled([buscarVideos(), buscarComunidades()])
+  if (!aindaValido()) return { videos: false, comunidades: false }
   const resultado = { videos: videos.status === 'fulfilled', comunidades: comunidades.status === 'fulfilled' }
 
   if (resultado.videos) {

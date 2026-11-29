@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.autenticacao.api import obter_usuario_atual, router as autenticacao_router
+from app.autenticacao.api import obter_usuario_atual, obter_usuario_opcional, router as autenticacao_router
 from app.autenticacao.servico import ErroDominio
 from app.busca_listas.api import router as busca_listas_router
 from app.comunidades.api import router as comunidades_router
@@ -141,7 +141,8 @@ def create_app() -> FastAPI:
     app.include_router(historico_router)  # já tem o prefixo /api/v1
     app.include_router(busca_listas_router)  # já tem o prefixo /api/v1
     app.include_router(
-        create_videos_router(plataforma.videos, plataforma.reproducoes, obter_usuario_atual)
+        create_videos_router(plataforma.videos, plataforma.reproducoes, obter_usuario_atual,
+                             obter_usuario_opcional)
     )
     # API de Dados Compartilhados (interface remota da infraestrutura, para serviços).
     app.include_router(infraestrutura_router)

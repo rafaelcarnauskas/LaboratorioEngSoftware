@@ -98,29 +98,31 @@ export default function SearchView({ videos, lists, onListsChange, storageError 
   const [category, setCategory] = useState('All')
   const [duration, setDuration] = useState('any')
   const [sort, setSort] = useState('featured')
+  const [minRating, setMinRating] = useState(0)
   const [savingVideo, setSavingVideo] = useState(null)
   const [notice, setNotice] = useState('')
   const inputRef = useRef(null)
-  const hasFilters = query.trim().length > 0 || category !== 'All' || duration !== 'any'
+  const hasFilters = query.trim().length > 0 || category !== 'All' || duration !== 'any' || minRating > 0
   // O resultado local aparece na hora; o do Serviço de Busca o substitui quando chega.
-  const filtersKey = JSON.stringify([query, category, duration, sort])
+  const filtersKey = JSON.stringify([query, category, duration, sort, minRating])
   const [serverResults, setServerResults] = useState(null)
   useEffect(() => {
     let ativo = true
     const timer = setTimeout(() => {
-      searchOnServer({ query, category, duration, sort })
+      searchOnServer({ query, category, duration, sort, minRating })
         .then((found) => { if (ativo && found) setServerResults({ key: filtersKey, found }) })
     }, 250)
     return () => { ativo = false; clearTimeout(timer) }
-  }, [filtersKey, query, category, duration, sort])
+  }, [filtersKey, query, category, duration, sort, minRating])
   const results = serverResults?.key === filtersKey
     ? serverResults.found
-    : searchVideos(videos, { query, category, duration, sort })
+    : searchVideos(videos, { query, category, duration, sort, minRating })
 
   function resetFilters() {
     setQuery('')
     setCategory('All')
     setDuration('any')
+    setMinRating(0)
     inputRef.current?.focus()
   }
 
@@ -169,7 +171,8 @@ export default function SearchView({ videos, lists, onListsChange, storageError 
         </div>
         <div className="search-selects">
           <label>Duração<select value={duration} onChange={(event) => setDuration(event.target.value)}><option value="any">Qualquer duração</option><option value="short">1 minuto ou menos</option><option value="long">Mais de 1 minuto</option></select></label>
-          <label>Ordenar por<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Destaques</option><option value="shortest">Mais curtos primeiro</option><option value="title">Título (A–Z)</option></select></label>
+          <label>Ordenar por<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Destaques</option><option value="shortest">Mais curtos primeiro</option><option value="title">Título (A–Z)</option><option value="rating">Melhor avaliados</option></select></label>
+          <label>Avaliação<select value={minRating} onChange={(event) => setMinRating(Number(event.target.value))}><option value={0}>Qualquer nota</option><option value={3}>3★ ou mais</option><option value={4}>4★ ou mais</option><option value={5}>5★</option></select></label>
         </div>
       </div>
 
@@ -192,6 +195,11 @@ export default function SearchView({ videos, lists, onListsChange, storageError 
                   <span className="search-video-category" style={{ '--video-color': video.color }}>{resolveCategory(video.category)?.label ?? video.category}</span>
                   <h3>{video.title}</h3>
                   <p>{video.creator}</p>
+                  {video.totalAvaliacoes > 0 && video.mediaAvaliacao !== null && (
+                    <small className="search-video-rating" aria-label={`Média ${video.mediaAvaliacao.toFixed(1)} de 5, ${video.totalAvaliacoes} avaliações`}>
+                      ★ {video.mediaAvaliacao.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({video.totalAvaliacoes})
+                    </small>
+                  )}
                   <button type="button" className={`search-save-button${saved ? ' is-saved' : ''}`} aria-label={`${saved ? 'Gerenciar listas de' : 'Salvar'} ${video.title}`} onClick={() => setSavingVideo(video)}><SearchIcon name={saved ? 'check' : 'bookmark'} size={17} />{saved ? 'Salvo em listas' : 'Salvar na lista'}<SearchIcon name="plus" size={15} /></button>
                 </div>
               </article>

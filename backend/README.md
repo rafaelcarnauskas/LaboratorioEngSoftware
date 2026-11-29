@@ -51,7 +51,7 @@ O sistema tem cinco microserviços. Cada um tem **um banco próprio**, que nenhu
 |---|---|---|---|
 | `choosen_autenticacao` | Autenticação | `usuario`, `sessao`, `token_redefinicao` | `app/autenticacao/modelo.py` |
 | `choosen_comunidades` | Comunidades | `comunidade`, `nicho`, `participacao` | `app/comunidades/modelo.py` |
-| `choosen_videos` | Vídeos | `video`, `curtida`, `comentario`, `reproducao` | `app/videos/modelo.py` |
+| `choosen_videos` | Vídeos | `video`, `curtida`, `comentario`, `avaliacao`, `reproducao` | `app/videos/modelo.py` |
 | `choosen_busca_listas` | Busca e Listas | `lista`, `item_lista`, `indice_busca` | `app/busca_listas/modelo.py` |
 | `choosen_historico` | Histórico | `visualizacao`, `preferencia_tempo` | `app/historico/modelo.py` |
 | `choosen_compartilhado` | Infraestrutura | `usuario_publico`, `comunidade_publica`, `nicho_publico`, `video_publico`; `servico`, `permissao`, `assinatura`, `mensagem`, `entrega` | `app/infraestrutura/modelo.py` |
@@ -151,7 +151,7 @@ Só roda com `CHOOSEN_ENV=development` (o padrão); em outro ambiente recusa e s
 
 - cria ou restaura `victor@email.com` / `choosen123` (nome `Victor Mendes`, username `victor`, `isCommunityAdmin` e `isSystemAdmin` verdadeiros), sem duplicar o registro;
 - cria os autores dos vídeos de demonstração, contas que não entram no sistema (o `hash_senha` delas não é um hash válido);
-- grava as três comunidades com seus nichos e publica os 15 vídeos do catálogo.
+- grava as três comunidades com seus nichos e publica os 25 vídeos do catálogo (10 deles com 5 min, para avaliação e preferências).
 
 `python -m app.autenticacao.semear` cria só os usuários.
 
@@ -178,13 +178,24 @@ Ainda não há envio de e-mail. Com `CHOOSEN_ENV=development`, quando o e-mail p
 
 Abra o link no navegador para chegar à tela de redefinição. Fora de development o token não aparece em nenhum log.
 
+## Gestão do banco de vídeos
+
+Só para `isSystemAdmin` (os demais recebem 403): `POST/PATCH/DELETE /api/v1/videos`, `GET /videos/exportar?formato=json|csv` e `POST /videos/importar` (multipart ou corpo cru, JSON ou CSV).
+
+- `DELETE` é remoção lógica (`status=removido`, 204). Um id removido volta pelo `POST` (201) ou pela importação, que o conta em `restaurados`; o relatório é `{criados, atualizados, restaurados, erros: [{linha, id, mensagem}]}`, com `linha` = N-ésimo registro de dados (o cabeçalho do CSV não conta).
+- Importação até 2 MB (acima: 413) e 1000 registros (acima: 422).
+- Id existente (inclusive removido) é mesclado por coluna, como o `PATCH`: só as colunas presentes mudam e o autor só troca se `authorId` vier.
+- No CSV exportado, textos que começam com `=`, `+`, `-`, `@`, tab ou CR (mesmo depois de aspas simples) ganham um `'` na frente (contra CSV injection); a importação de CSV remove um `'` antes desses caracteres.
+- O CSV não limpa campo opcional (célula vazia mantém o valor); para limpar, use JSON com `null` ou o `PATCH`.
+- Conflito de id com outra operação simultânea vira erro da linha ("id criado por outra operação; tente de novo"), sem interromper o resto da importação.
+
 ## Testes
 
 ```powershell
-python -m pytest app/tests
+python -m pytest tests
 ```
 
-O `app/tests/conftest.py` define `CHOOSEN_ENV=test` e descarta as outras variáveis `CHOOSEN_*`, `DATABASE_URL` e `CORS_ORIGINS` da máquina. Cada teste usa uma cópia temporária de um SQLite criado pelas migrations, nunca `backend/choosen.db`, e qualquer acesso à rede falha. A suíte leva cerca de 4 minutos.
+`tests/conftest.py` cria os seis bancos em SQLite temporário pelas migrations (nunca os `choosen*.db` de `backend/`) e um `create_app()` novo por teste. Com o ROS no `PYTHONPATH`, rode com `env -u PYTHONPATH`.
 
 ## Restaurar o estado inicial do banco
 

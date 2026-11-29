@@ -11,17 +11,22 @@ export const normalize = (value) =>
 
 const SHORT_LIMIT = 60
 
-// filtros: { query, category ('All' = todas), duration ('any'|'short'|'long'), sort ('featured'|'title'|'shortest') }
-export function searchVideos(videos, { query = '', category = 'All', duration = 'any', sort = 'featured' } = {}) {
+const rating = (video) => video.mediaAvaliacao ?? 0
+
+// filtros: { query, category ('All' = todas), duration ('any'|'short'|'long'),
+// sort ('featured'|'title'|'shortest'|'rating'), minRating (0 = sem filtro) }
+export function searchVideos(videos, { query = '', category = 'All', duration = 'any', sort = 'featured', minRating = 0 } = {}) {
   const terms = normalize(query).split(/\s+/).filter(Boolean)
   const results = videos.filter((video) => {
     const text = normalize(`${video.title} ${video.creator} ${video.category}`)
     const seconds = durationSeconds(video.duration)
     return terms.every((term) => text.includes(term)) &&
       (category === 'All' || categoryKey(video.category) === categoryKey(category)) &&
-      (duration === 'any' || (duration === 'short' ? seconds <= SHORT_LIMIT : seconds > SHORT_LIMIT))
+      (duration === 'any' || (duration === 'short' ? seconds <= SHORT_LIMIT : seconds > SHORT_LIMIT)) &&
+      (!minRating || rating(video) >= minRating)
   })
   if (sort === 'title') return [...results].sort((a, b) => a.title.localeCompare(b.title))
+  if (sort === 'rating') return [...results].sort((a, b) => rating(b) - rating(a))
   if (sort === 'shortest') return [...results].sort((a, b) => durationSeconds(a.duration) - durationSeconds(b.duration))
   return results
 }

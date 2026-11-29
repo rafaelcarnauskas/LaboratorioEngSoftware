@@ -259,6 +259,19 @@ def obter_usuario_atual(
     return perfil
 
 
+def obter_usuario_opcional(
+    credenciais: Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bearer)],
+    db: Annotated[Session, Depends(obter_db)],
+    agora: Annotated[datetime, Depends(obter_relogio)],
+) -> PerfilPublico | None:
+    """Como `obter_usuario_atual`, mas para rotas públicas: sem Sessao_Valida devolve `None`."""
+    try:
+        sessao = obter_sessao_atual(credenciais, db, agora)
+    except ErroDominio:
+        return None
+    return buscar_por_id(db, sessao.usuario_id)
+
+
 # ---------------------------------------------------------------------------
 # Router (prefixo `/api/v1` aplicado em `main.py`)
 # ---------------------------------------------------------------------------

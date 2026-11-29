@@ -9,6 +9,8 @@ import WhatsappAlerts from '../../5-historico/telas/WhatsappAlerts'
 import ManageCommunities from '../../2-comunidades/telas/ManageCommunities'
 import SystemAdmin from '../../2-comunidades/telas/SystemAdmin'
 import MyTimeView from '../../5-historico/telas/MyTime'
+import MinhasAvaliacoes from '../../3-videos/telas/MinhasAvaliacoes'
+import GestaoVideos from '../../3-videos/telas/GestaoVideos'
 
 const profileRoutes = {
   '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.' },
@@ -20,6 +22,8 @@ const profileRoutes = {
   '/profile/notifications': { title: 'Notificações' },
   '/profile/whatsapp-alerts': { title: 'Alertas no WhatsApp' },
   '/profile/system-admin': { title: 'Administrador do sistema' },
+  '/profile/ratings': { title: 'Minhas avaliações' },
+  '/profile/videos': { title: 'Gestão de vídeos' },
   '/profile/sign-out': { title: 'Sair' },
 }
 
@@ -44,7 +48,7 @@ function normalizarPerfil(perfil) {
 // `clearHistory` também chega do App junto com `events` e `myTime`, mas
 // nenhuma subtela do perfil o usa hoje (a limpeza fica na aba Histórico);
 // por isso não é desestruturado.
-function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime }) {
+function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime, onCatalogoMudou }) {
   const route = profileRoutes[path] ?? profileRoutes['/profile']
   // Perfil_Publico vindo de `GET /usuarios/me`, sem dados fixos (6.3).
   // status: 'carregando' | 'erro' | 'pronto'.
@@ -58,7 +62,8 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
   // precisa dos dados). Cada passagem de `deveCarregar` para `true` é uma nova
   // abertura: o estado é ajustado durante o render (padrão do React para
   // derivar estado de props) e o efeito dispara a requisição.
-  const deveCarregar = path === '/profile' || (path === '/profile/edit' && carga.perfil === null)
+  const deveCarregar = path === '/profile'
+    || ((path === '/profile/edit' || path === '/profile/videos') && carga.perfil === null)
   const [carregavaAntes, setCarregavaAntes] = useState(false)
   const [abertura, setAbertura] = useState(0)
   if (deveCarregar !== carregavaAntes) {
@@ -116,6 +121,25 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
         onBack={() => onNavigate('/profile')}
       />
     )
+  }
+
+  if (path === '/profile/ratings') {
+    return <MinhasAvaliacoes onBack={() => onNavigate('/profile')} />
+  }
+
+  if (path === '/profile/videos') {
+    // URL direta: só administrador do sistema vê a tela (o back responde 403 de qualquer jeito).
+    if (carga.perfil?.isSystemAdmin !== true) {
+      return (
+        <div className="profile-subpage" aria-busy={carga.status === 'carregando'}>
+          <button className="profile-back-button" type="button" onClick={() => onNavigate('/profile')}>← Voltar ao perfil</button>
+          <p className="profile-eyebrow">ADMINISTRAÇÃO</p>
+          <h1>Gestão de vídeos</h1>
+          {carga.perfil ? <p role="alert">Você não tem permissão para gerenciar vídeos.</p> : <ProfileLoadState carga={carga} />}
+        </div>
+      )
+    }
+    return <GestaoVideos onBack={() => onNavigate('/profile')} onCatalogoMudou={onCatalogoMudou} />
   }
 
   if (path === '/profile/plan') {
@@ -274,6 +298,9 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                 {profile.isSystemAdmin && (
                   <ProfileLink className="admin-button profile-system-admin-button" label="⚙  Administração do sistema ↗" onClick={() => onNavigate('/profile/system-admin')} />
                 )}
+                {profile.isSystemAdmin && (
+                  <ProfileLink className="admin-button profile-system-admin-button" label="▶  Gestão de vídeos ↗" onClick={() => onNavigate('/profile/videos')} />
+                )}
               </>
             ) : (
               <ProfileLoadState carga={carga} />
@@ -293,6 +320,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
         <div className="profile-column">
           <ProfileSection id="profile-usage" title="USO">
             <ProfileAction icon="◷" label="Meu tempo" onClick={() => onNavigate('/profile/my-time')} />
+            <ProfileAction icon="★" label="Minhas avaliações" onClick={() => onNavigate('/profile/ratings')} />
           </ProfileSection>
 
           <ProfileSection id="profile-plan" title="PLANO">

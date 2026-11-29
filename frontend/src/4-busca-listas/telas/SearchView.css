@@ -219,3 +219,11 @@
   .search-video-art { height: 166px; }
   .search-save-dialog { padding: 20px 16px; }
 }
+
+.search-video-rating {
+  display: block;
+  margin: -12px 0 12px;
+  font-size: 0.66rem;
+  color: #f2b844;
+  font-weight: 700;
+}

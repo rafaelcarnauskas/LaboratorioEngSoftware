@@ -3619,3 +3619,24 @@
     gap: 4px;
   }
 }
+
+/* Categorias preferidas (Meu tempo) */
+
+.preferences-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preferences-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.preferences-list strong {
+  color: #f2b844;
+}

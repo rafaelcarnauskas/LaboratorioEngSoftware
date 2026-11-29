@@ -307,6 +307,90 @@
   text-transform: uppercase;
 }
 
+/* Avaliação 1–5 */
+
+.finds-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.finds-rating-stars {
+  display: inline-flex;
+}
+
+.finds-star {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.finds-star--on {
+  color: #f2b844;
+}
+
+.finds-star:focus-visible,
+.finds-rating-clear:focus-visible {
+  outline: 2px solid #f2b844;
+  outline-offset: 2px;
+}
+
+.finds-rating-summary {
+  opacity: 0.85;
+}
+
+.finds-rating-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.finds-rating-error {
+  flex-basis: 100%;
+  color: #ffb4a8;
+}
+
+.finds-rating-comment {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.finds-rating-comment label {
+  flex-basis: 100%;
+  opacity: 0.85;
+}
+
+.finds-rating-comment textarea {
+  flex: 1 1 160px;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}
+
+.finds-rating-share {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* Vazio fica fora do fluxo (sem a linha extra do gap), mas continua na árvore de acessibilidade. */
+.finds-rating-error:empty {
+  position: absolute;
+}
+
 /* Coluna de ações ao lado do vídeo */
 
 .finds-actions {

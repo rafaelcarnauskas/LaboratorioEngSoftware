@@ -33,3 +33,7 @@ export const carregarPreferencias = (usuario) => chamar(usuario, '/tempo/prefere
 
 export const salvarPreferencias = (usuario, settings) =>
   chamar(usuario, '/tempo/preferencias', { method: 'PUT', body: JSON.stringify(settings) })
+
+export const carregarCategoriasPreferidas = () => chamar(null, '/historico/preferencias/categorias')
+
+export const carregarRecomendados = (limite = 10) => chamar(null, `/historico/recomendados?limite=${limite}`)

@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.autenticacao.api import PerfilPublico, obter_usuario_atual
+from app.core.relogio import obter_relogio, tempo_relativo
+from app.mensageria import ler_instante
 
 from . import servico
 
@@ -15,6 +17,10 @@ router = APIRouter(prefix="/api/v1", tags=["historico"])
 
 def get_repositorio(request: Request):
     return request.app.state.plataforma.historico.repositorio
+
+
+def get_dados(request: Request):
+    return request.app.state.plataforma.clientes["historico"]
 
 
 def get_agora():
@@ -120,3 +126,52 @@ def salvar_preferencias(entrada: Preferencias, usuario=Depends(usuario_atual),
     pref = servico.atualizar_preferencias(repo, usuario, entrada.dailyLimit,
                                           entrada.reminders.model_dump())
     return Preferencias(dailyLimit=pref.limite_diario, reminders=Lembretes(**pref.lembretes))
+
+
+class PreferenciaCategoria(BaseModel):
+    categoria: str
+    pontos: int
+
+
+class VideoRecomendado(BaseModel):
+    """Mesmo formato do Video de GET /videos. video_publico não tem legenda, mídia nem
+    avaliações: caption vazio, mediaUrl e avaliação nulos."""
+    id: str
+    title: str
+    category: str
+    communityId: str | None
+    nicheId: str | None
+    author: str
+    avatar: str | None
+    image: str | None
+    caption: str = ""
+    likes: int
+    commentCount: int
+    postedAt: str
+    duration: int
+    mediaUrl: str | None = None
+    mediaAvaliacao: float | None = None
+    totalAvaliacoes: int = 0
+    minhaAvaliacao: int | None = None
+    meuComentario: str | None = None
+    publishedAt: str
+    categoryPoints: int
+
+
+@router.get("/historico/preferencias/categorias", response_model=list[PreferenciaCategoria])
+def preferencias_categorias(usuario=Depends(usuario_atual), repo=Depends(get_repositorio),
+                            dados=Depends(get_dados)):
+    return servico.preferencias_categorias(repo, dados, usuario)
+
+
+@router.get("/historico/recomendados", response_model=list[VideoRecomendado])
+def recomendados(limite: int = Query(default=10, ge=1, le=50), usuario=Depends(usuario_atual),
+                 repo=Depends(get_repositorio), dados=Depends(get_dados), agora=Depends(obter_relogio)):
+    return [VideoRecomendado(
+        id=v["video_id"], title=v["titulo"], category=v["categoria"], duration=v["duracao_segundos"],
+        image=v["thumbnail_url"], author=v["autor"].get("username", ""),
+        avatar=v["autor"].get("foto_url") or None, communityId=v["comunidade_id"], nicheId=v["nicho_id"],
+        likes=v["curtidas"], commentCount=v["comentarios"], publishedAt=v["publicado_em"],
+        postedAt=tempo_relativo(ler_instante(v["publicado_em"]), agora),
+        categoryPoints=v["pontos_categoria"],
+    ) for v in servico.recomendados(repo, dados, usuario, limite)]
