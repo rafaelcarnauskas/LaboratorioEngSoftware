@@ -197,6 +197,18 @@ Só para `isSystemAdmin` (os demais recebem 403): `POST/PATCH/DELETE /api/v1/vid
 - O CSV não limpa campo opcional (célula vazia mantém o valor); para limpar, use JSON com `null` ou o `PATCH`.
 - Conflito de id com outra operação simultânea vira erro da linha ("id criado por outra operação; tente de novo"), sem interromper o resto da importação.
 
+## Mídia dos vídeos (reprodução)
+
+Os arquivos ficam fora do git, em `backend/midia/<video_id>/<360|720>.mp4` (`CHOOSEN_MIDIA_DIR` muda a pasta). Para gerar os 10 `demo-5min-*` (300 s, 360p e 720p, ~250 MB, ~2 min; precisa de ffmpeg e aborta com menos de 2 GB livres):
+
+```bash
+python scripts/gerar_midia.py            # --duracao 5 --qualidades 360 --saida /tmp/midia para clipes curtos
+```
+
+`GET /api/v1/videos/{id}/midia?q=360|720` é pública (só vídeo publicado), aceita `Range` (206/416) e, com `download=1`, vem como anexo. `GET /videos` traz `midias: [{q, url, kbps}]` com as qualidades que existem no disco.
+
+Posição de reprodução por usuário: `PUT /api/v1/historico/posicoes/{videoId} {segundos}` (200; 204 quando passa de 90 % da duração, e a posição é apagada) e `GET` (404 se não houver).
+
 ## Testes
 
 ```powershell

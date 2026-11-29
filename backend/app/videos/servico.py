@@ -21,6 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import delete, func, select
@@ -41,6 +42,7 @@ from app.mensageria import (
 )
 from app.mensageria.outbox import Outbox
 
+from . import midia
 from .modelo import Avaliacao, Comentario, Curtida, Reproducao, Video, VideoTabela
 
 logger = logging.getLogger("choosen.videos")
@@ -154,10 +156,12 @@ def _contar(sessao: Session, modelo, video_id: str) -> int:
 
 
 class VideoService:
-    def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados) -> None:
+    def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados,
+                 midia_dir: Path | None = None) -> None:
         self._fabrica = fabrica
         self._outbox = outbox
         self._dados = dados
+        self.midia_dir = midia_dir.resolve() if midia_dir else None
 
     # --- consulta --------------------------------------------------------------
 
@@ -189,6 +193,17 @@ class VideoService:
             if linha is None or linha.status != "publicado":
                 raise VideoNotFoundError(video_id)
             return self._montar(sessao, [linha], usuario_id)[0]
+
+    def arquivo_midia(self, video_id: str, q: int) -> Path:
+        """Arquivo de um vídeo publicado; VideoNotFoundError se removido, rascunho ou sem arquivo."""
+        with self._fabrica() as sessao:
+            linha = sessao.get(VideoTabela, video_id)
+            if linha is None or linha.status != "publicado":
+                raise VideoNotFoundError(video_id)
+        caminho = midia.arquivo(self.midia_dir, video_id, q) if self.midia_dir else None
+        if caminho is None:
+            raise VideoNotFoundError(video_id)
+        return caminho
 
     def _autores(self, autor_ids: set[str]) -> dict[str, dict]:
         if not autor_ids:
@@ -231,6 +246,7 @@ class VideoService:
                 total_avaliacoes=resumo.get(l.id, (None, 0))[1],
                 minha_avaliacao=minhas.get(l.id, (None, None))[0],
                 meu_comentario=minhas.get(l.id, (None, None))[1],
+                midias=tuple(midia.midias(self.midia_dir, l.id, l.duracao_segundos)) if self.midia_dir else (),
             ))
         return videos
 

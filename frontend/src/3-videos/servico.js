@@ -107,9 +107,24 @@ export function paraFind(video, local = null) {
     postedAt: video.postedAt,
     duration: video.duration,
     mediaUrl: video.mediaUrl ?? null,
+    // Arquivos do backend (F5): a URL vem relativa à API.
+    midias: (video.midias ?? []).map((m) => ({ ...m, url: `${API_URL}${m.url}` })),
     mediaAvaliacao: video.mediaAvaliacao ?? null,
     totalAvaliacoes: video.totalAvaliacoes ?? 0,
     minhaAvaliacao: video.minhaAvaliacao ?? null,
     meuComentario: video.meuComentario ?? null,
   }
+}
+
+// Banda medida uma vez por sessão: 256 KB do 360p, sem cache.
+let bandaMedida = null
+export function medirBanda(url) {
+  if (!bandaMedida) {
+    const inicio = performance.now()
+    bandaMedida = fetch(url, { headers: { Range: 'bytes=0-262143' }, cache: 'no-store' })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((corpo) => (corpo.byteLength * 8) / 1e6 / Math.max((performance.now() - inicio) / 1000, 0.001))
+      .catch(() => null)
+  }
+  return bandaMedida
 }

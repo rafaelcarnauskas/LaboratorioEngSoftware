@@ -191,6 +191,31 @@ def recomendados(repo, dados, usuario, limite=10):
             for v in candidatos]
 
 
+# --- posição de reprodução (F5) ---
+
+FRACAO_ASSISTIDO = 0.9
+
+
+class VideoDesconhecido(LookupError):
+    """O vídeo não está em video_publico."""
+
+
+def salvar_posicao(repo, dados, usuario, video_id, segundos, agora):
+    """Guarda onde o usuário parou; a partir de 90 % da duração o vídeo conta como visto e a
+    posição é apagada (devolve ``None``)."""
+    video = dados.obter(VIDEO_PUBLICO, video_id)
+    if video is None:
+        raise VideoDesconhecido(video_id)
+    duracao = video["duracao_segundos"]
+    if not 0 <= segundos <= duracao:
+        raise ValueError(f"segundos deve estar entre 0 e {duracao}.")
+    if segundos >= FRACAO_ASSISTIDO * duracao:
+        repo.apagar_posicao(usuario, video_id)
+        return None
+    repo.salvar_posicao(usuario, video_id, segundos, agora)
+    return segundos, agora
+
+
 # --- consumidor de mensagens ---
 
 def ao_registrar_reproducao(sessao, mensagem, outbox=None):

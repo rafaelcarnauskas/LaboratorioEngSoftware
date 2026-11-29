@@ -158,7 +158,7 @@ def montar_plataforma(config) -> Plataforma:
     ))
 
     # Vídeos
-    p.videos = VideoService(fabricas[VIDEOS], p.outboxes[VIDEOS], p.clientes[VIDEOS])
+    p.videos = VideoService(fabricas[VIDEOS], p.outboxes[VIDEOS], p.clientes[VIDEOS], config.midia_dir)
     p.reproducoes = PlaybackService(p.videos)
     barramento.registrar_consumidor(VIDEOS, consumidor(
         fabricas[VIDEOS], modelo_videos.MensagemRecebida,

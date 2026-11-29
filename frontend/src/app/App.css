@@ -3640,3 +3640,29 @@
 .preferences-list strong {
   color: #f2b844;
 }
+
+/* Faixa de rede (F5): vazia quando on-line; a live region fica no DOM para ser anunciada. */
+.faixa-conexao {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 50;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.faixa-conexao--offline,
+.faixa-conexao--voltou {
+  padding: 8px 16px;
+  border-radius: 0 0 8px 8px;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.faixa-conexao--offline {
+  background: #8a1c1c;
+}
+
+.faixa-conexao--voltou {
+  background: #1d6b3a;
+}

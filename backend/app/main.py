@@ -28,7 +28,9 @@ from app.videos.api import create_router as create_videos_router
 logger = logging.getLogger("app.main")
 
 METODOS_CORS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-CABECALHOS_CORS = ["Authorization", "Content-Type"]
+CABECALHOS_CORS = ["Authorization", "Content-Type", "Range"]
+# O <video> lê o tamanho e pula por Range (F5).
+CABECALHOS_EXPOSTOS = ["Content-Range", "Content-Length", "Accept-Ranges"]
 
 # Primeiro item de `loc` que indica a origem do valor, não o nome do campo.
 _ORIGENS_LOC = {"body", "query", "path", "header", "cookie"}
@@ -127,6 +129,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,  # o token vai no cabeçalho Authorization, não em cookie
         allow_methods=METODOS_CORS,
         allow_headers=CABECALHOS_CORS,
+        expose_headers=CABECALHOS_EXPOSTOS,
     )
 
     app.add_exception_handler(ErroDominio, _tratar_erro_dominio)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiAtiva, carregarHistorico, erroApi, limparHistorico, registrarVisualizacao } from '../servico'
+import { apiAtiva, carregarHistorico, erroApi, limparHistorico, registrarOuEnfileirar } from '../servico'
 
 const storageKey = 'choosen.history.v1'
 const maxEvents = 100
@@ -79,8 +79,9 @@ export default function useHistory(usuario) {
 
   const avisarErroApi = () => setState((current) => ({ ...current, storageError: erroApi }))
 
-  function recordView(findId, seconds, watchedAt = Date.now()) {
-    if (usarApi) registrarVisualizacao(usuario, { findId, seconds, watchedAt }).catch(avisarErroApi)
+  // `opcoes.keepalive`: envio no `pagehide`, que precisa sobreviver ao fechamento da aba.
+  function recordView(findId, seconds, watchedAt = Date.now(), opcoes = {}) {
+    if (usarApi) registrarOuEnfileirar({ findId, seconds, watchedAt }, opcoes).catch(avisarErroApi)
     setState((current) => {
       const events = mergeEvent(current.events, { findId, watchedAt, seconds })
       let storageError = ''

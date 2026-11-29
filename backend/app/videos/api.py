@@ -9,11 +9,13 @@ from __future__ import annotations
 from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.mensageria import instante_iso
 
+from .midia import QUALIDADES
 from .modelo import Video
 from .servico import (
     MAX_IMPORTACAO_BYTES,
@@ -31,6 +33,12 @@ from .servico import (
 def _to_camel(name: str) -> str:
     first, *rest = name.split("_")
     return first + "".join(part.capitalize() for part in rest)
+
+
+class MidiaResponse(BaseModel):
+    q: int
+    url: str
+    kbps: int
 
 
 class VideoResponse(BaseModel):
@@ -58,6 +66,7 @@ class VideoResponse(BaseModel):
     total_avaliacoes: int
     minha_avaliacao: int | None
     meu_comentario: str | None
+    midias: list[MidiaResponse] = []  # F5; com arquivo, tem precedência sobre media_url
 
 
 class _Camel(BaseModel):
@@ -307,6 +316,19 @@ def create_router(
             return videos.get_video(video_id, _user_id_opcional(user))
         except VideoNotFoundError as error:
             raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
+
+    @router.get("/{video_id}/midia", name="midia_video")
+    def media(video_id: str, q: int = Query(default=360), download: bool = False) -> FileResponse:
+        # Pública como GET /videos (o <video src> não manda Bearer); só vídeo publicado.
+        if q not in QUALIDADES:
+            raise HTTPException(status_code=422, detail=f"q deve ser {' ou '.join(map(str, QUALIDADES))}.")
+        try:
+            caminho = videos.arquivo_midia(video_id, q)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Mídia não encontrada.") from error
+        if download:
+            return FileResponse(caminho, media_type="video/mp4", filename=f"{video_id}-{q}p.mp4")
+        return FileResponse(caminho, media_type="video/mp4")
 
     @router.patch("/{video_id}", response_model=VideoResponse, name="editar_video")
     def update(video_id: str, payload: VideoEdicao, _admin: Any = Depends(admin)) -> Video:

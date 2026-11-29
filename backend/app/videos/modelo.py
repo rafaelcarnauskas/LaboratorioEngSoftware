@@ -118,3 +118,4 @@ class Video:
     total_avaliacoes: int = 0
     minha_avaliacao: int | None = None
     meu_comentario: str | None = None
+    midias: tuple = ()  # F5: ({q, url, kbps}, ...) com arquivo no disco

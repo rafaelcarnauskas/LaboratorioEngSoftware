@@ -3,12 +3,12 @@
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.autenticacao.api import PerfilPublico, obter_usuario_atual
 from app.core.relogio import obter_relogio, tempo_relativo
-from app.mensageria import ler_instante
+from app.mensageria import instante_iso, ler_instante
 
 from . import servico
 from .modelo import RepositorioNaSessao
@@ -158,6 +158,7 @@ class VideoRecomendado(BaseModel):
     totalAvaliacoes: int = 0
     minhaAvaliacao: int | None = None
     meuComentario: str | None = None
+    midias: list[dict] = []  # o Histórico não vê os arquivos; o front usa os do catálogo
     publishedAt: str
     categoryPoints: int
 
@@ -179,3 +180,35 @@ def recomendados(limite: int = Query(default=10, ge=1, le=50), usuario=Depends(u
         postedAt=tempo_relativo(ler_instante(v["publicado_em"]), agora),
         categoryPoints=v["pontos_categoria"],
     ) for v in servico.recomendados(repo, dados, usuario, limite)]
+
+
+class PosicaoEntrada(BaseModel):
+    segundos: int
+
+
+class PosicaoSaida(BaseModel):
+    segundos: int
+    atualizadoEm: str
+
+
+@router.get("/historico/posicoes/{video_id}", response_model=PosicaoSaida)
+def obter_posicao(video_id: str, usuario=Depends(usuario_atual), repo=Depends(get_repositorio)):
+    posicao = repo.posicao(usuario, video_id)
+    if posicao is None:
+        raise HTTPException(status_code=404, detail="Sem posição salva para este vídeo.")
+    return PosicaoSaida(segundos=posicao[0], atualizadoEm=instante_iso(posicao[1]))
+
+
+@router.put("/historico/posicoes/{video_id}", response_model=PosicaoSaida,
+            responses={204: {"description": "Passou de 90 %: posição apagada."}})
+def salvar_posicao(video_id: str, entrada: PosicaoEntrada, usuario=Depends(usuario_atual),
+                   repo=Depends(get_repositorio), dados=Depends(get_dados), agora=Depends(obter_relogio)):
+    try:
+        posicao = servico.salvar_posicao(repo, dados, usuario, video_id, entrada.segundos, agora)
+    except servico.VideoDesconhecido as erro:
+        raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from erro
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro)) from erro
+    if posicao is None:
+        return Response(status_code=204)
+    return PosicaoSaida(segundos=posicao[0], atualizadoEm=instante_iso(posicao[1]))

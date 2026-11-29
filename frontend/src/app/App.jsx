@@ -10,7 +10,8 @@ import useCommunities from '../2-comunidades/modelo/useCommunities'
 import useCommunityNiches from '../2-comunidades/modelo/useCommunityNiches'
 import useHistory from '../5-historico/modelo/useHistory'
 import useMyTime from '../5-historico/modelo/useMyTime'
-import { apiAtiva } from '../5-historico/servico'
+import { apiAtiva, enviarFilaDoLogado } from '../5-historico/servico'
+import FaixaConexao from './FaixaConexao'
 import Profile from '../1-autenticacao/telas/Profile'
 import History from '../5-historico/telas/History'
 import Login from '../1-autenticacao/telas/Login'
@@ -31,6 +32,7 @@ import { findCommunity, partitionCommunities } from '../2-comunidades/modelo/com
 import { participarNaComunidade } from '../2-comunidades/servico'
 import { hydrate, limparMinhasAvaliacoes } from '../3-videos/modelo/findsIndex'
 import { carregarCatalogo } from './catalogo'
+import { armazem } from '../3-videos/modelo/downloads'
 import { recentlyWatched } from '../5-historico/modelo/usage'
 import { buildUrl, homeState, parseUrl } from './navigation'
 import './App.css'
@@ -138,8 +140,8 @@ function App() {
   useEffect(() => {
     recordViewRef.current = recordView
   })
-  const handleFindWatched = useCallback((findId, seconds) => {
-    recordViewRef.current(findId, seconds)
+  const handleFindWatched = useCallback((findId, seconds, opcoes) => {
+    recordViewRef.current(findId, seconds, undefined, opcoes)
   }, [])
 
   // Catálogo de vídeos e comunidades da API, carregado uma vez depois do login
@@ -280,6 +282,21 @@ function App() {
     setAuthStatus('autenticado')
   }
 
+  // Link direto (`?find=`) para vídeo que só existe no catálogo da API: na 1ª leitura da URL o
+  // catálogo ainda é o de exemplo e o `find` cai. Quando o catálogo chega, a URL de entrada é
+  // lida de novo (uma vez; a splash impede navegar antes disso).
+  const urlDeEntrada = useRef(getProfilePathFromUrl() || lerRedefinicaoDaUrl(window.location.search) !== null
+    ? null : window.location.search)
+  useEffect(() => {
+    if (catalogo.status !== 'pronto' || urlDeEntrada.current === null) return
+    const relido = parseUrl(urlDeEntrada.current)
+    urlDeEntrada.current = null
+    if (relido.screen === nav.screen && relido.communityId === nav.communityId && relido.findId === nav.findId) return
+    setNav(relido)
+    window.history.replaceState(null, '', buildUrl(relido))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogo.status])
+
   // A URL suja é trocada sem criar entrada nova no histórico.
   useEffect(() => {
     if (nav.sanitized) window.history.replaceState(null, '', buildUrl(nav))
@@ -290,6 +307,7 @@ function App() {
   // Profile e a query string é ignorada; fora dela, `parseUrl` decide a visão.
   useEffect(() => {
     const handlePopState = () => {
+      urlDeEntrada.current = null // navegação do usuário vence a releitura da URL de entrada
       const nextProfilePath = getProfilePathFromUrl()
       if (nextProfilePath) {
         setNav(homeState)
@@ -306,6 +324,7 @@ function App() {
   }, [])
 
   const navigate = (next) => {
+    urlDeEntrada.current = null
     window.history.pushState(null, '', buildUrl(next))
     setNav(next)
   }
@@ -340,6 +359,8 @@ function App() {
   // Promise e bloqueia o clique duplo). `logOut()` nunca rejeita e sempre
   // limpa `choosen.session`; depois disso o App abre a Tela_Login (9.1, 9.6).
   const handleSignOut = async () => {
+    // Os downloads de quem saiu não ficam no navegador (o próximo usuário não os vê nem herda o espaço).
+    await armazem.limparUsuario(getSession()?.user?.id).catch(() => {})
     await logOut()
     reiniciarCatalogo()
     window.history.pushState(null, '', '/')
@@ -430,6 +451,8 @@ function App() {
 
   if (nav.screen === 'finds') {
     return (
+      <>
+      <FaixaConexao aoVoltar={apiAtiva ? enviarFilaDoLogado : null} />
       <Finds
         category={nav.category ?? null}
         communityId={nav.communityId}
@@ -445,6 +468,7 @@ function App() {
         savedFindIds={savedFindIds}
         onToggleSave={toggleSave}
       />
+      </>
     )
   }
 
@@ -495,6 +519,7 @@ function App() {
 
   return (
     <main className="home-page" aria-label="Aplicativo Choosen">
+      <FaixaConexao aoVoltar={apiAtiva ? enviarFilaDoLogado : null} />
       <aside className="sidebar" aria-label="Navegação principal"><div className="sidebar-brand">CHOOSEN</div><nav className="sidebar-nav">{navigationItems.map((item) => <button className={`sidebar-item${activeTab === item.id ? ' sidebar-item--active' : ''}`} key={item.id} type="button" onClick={() => handleNavigation(item.id)} aria-current={activeTab === item.id ? 'page' : undefined}><span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></button>)}</nav></aside>
       <section className="home-content" aria-label={`Conteúdo de ${tabLabel(activeTab)}`}>
         <header className="top-bar"><div className="top-bar-brand">CHOOSEN</div><button className="notification-button" type="button" aria-label="Notificações">♧</button></header>

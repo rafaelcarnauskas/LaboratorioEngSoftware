@@ -10,8 +10,8 @@ function comoFind(video) {
   const local = findsById.get(video.id)
   const find = paraFind(video, local)
   if (!local) return find
-  const { caption, mediaUrl, mediaAvaliacao, totalAvaliacoes, minhaAvaliacao, meuComentario } = local
-  return { ...find, caption, mediaUrl, mediaAvaliacao, totalAvaliacoes, minhaAvaliacao, meuComentario }
+  const { caption, mediaUrl, midias, mediaAvaliacao, totalAvaliacoes, minhaAvaliacao, meuComentario } = local
+  return { ...find, caption, mediaUrl, midias, mediaAvaliacao, totalAvaliacoes, minhaAvaliacao, meuComentario }
 }
 
 export default function ParaVoce({ onOpenFind }) {

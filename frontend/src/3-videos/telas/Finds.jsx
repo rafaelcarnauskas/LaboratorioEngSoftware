@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { findCommunity } from '../../2-comunidades/orquestrador'
 import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../orquestrador'
 import { aplicarAvaliacao } from '../modelo/findsIndex'
 import AvaliacaoEstrelas from './AvaliacaoEstrelas'
+import PlayerVideo from './PlayerVideo'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import commentIcon from '../../assets/finds/icons/comment.svg'
 import shareIcon from '../../assets/finds/icons/share.svg'
@@ -38,6 +39,8 @@ function FindPost({
   isSaved,
   onToggleSave,
   onShare,
+  ativo = false,
+  onReproduzido = handleNotImplemented,
 }) {
   const commentInputId = `comentario-${find.id}`
   const feedbackId = `feedback-${find.id}`
@@ -119,17 +122,21 @@ function FindPost({
       data-testid="find"
       data-find-id={find.id}
     >
-      <div className="finds-video">
-        <button
-          className="finds-video-media"
-          type="button"
-          onClick={handleNotImplemented}
-          aria-label={`Reproduzir vídeo: ${find.caption}`}
-        >
-          {/* Fundo desfocado preenche o quadro vertical sem cortar a imagem. */}
-          <img className="finds-video-backdrop" src={find.image} alt="" />
-          <img className="finds-video-image" src={find.image} alt="" />
-        </button>
+      <div className={`finds-video${find.midias?.length > 0 ? ' finds-video--player' : ''}`}>
+        {find.midias?.length > 0 ? (
+          <PlayerVideo find={find} ativo={ativo} onReproduzido={onReproduzido} />
+        ) : (
+          <button
+            className="finds-video-media"
+            type="button"
+            onClick={handleNotImplemented}
+            aria-label={`Reproduzir vídeo: ${find.caption}`}
+          >
+            {/* Fundo desfocado preenche o quadro vertical sem cortar a imagem. */}
+            <img className="finds-video-backdrop" src={find.image} alt="" />
+            <img className="finds-video-image" src={find.image} alt="" />
+          </button>
+        )}
 
         <div className="finds-video-overlay">
           <div className="finds-video-author">
@@ -373,7 +380,8 @@ function useFocusedFind(pageRef, findIds) {
 }
 
 // Na troca de foco, o find anterior é contabilizado se ficou tempo suficiente.
-function useWatchTracking(focusedId, onFindWatched, durations) {
+// `reproduzidos` (F5): para find com mídia, conta o tempo reproduzido no player, não a permanência.
+function useWatchTracking(focusedId, onFindWatched, durations, reproduzidos, comMidia) {
   const startedAt = useRef(null)
   const previousId = useRef(null)
   // Ref: trocar o mapa de durações não pode refazer os efeitos (contaria a visualização duas vezes).
@@ -382,12 +390,22 @@ function useWatchTracking(focusedId, onFindWatched, durations) {
     durationsRef.current = durations
   }, [durations])
 
+  function segundosDe(id, dwellMs) {
+    const duracao = durationsRef.current.get(id)
+    if (!comMidia.has(id)) return attributedSeconds(dwellMs, duracao)
+    const tocados = reproduzidos.current.get(id) ?? 0
+    reproduzidos.current.delete(id)
+    return Math.floor(Number.isFinite(duracao) && duracao > 0 ? Math.min(tocados, duracao) : tocados)
+  }
+  const segundosRef = useRef(segundosDe)
+  useEffect(() => { segundosRef.current = segundosDe })
+
   useEffect(() => {
     const now = Date.now()
     const previous = previousId.current
 
     if (previous !== null && startedAt.current !== null) {
-      const seconds = attributedSeconds(now - startedAt.current, durationsRef.current.get(previous))
+      const seconds = segundosRef.current(previous, now - startedAt.current)
       if (seconds > 0) onFindWatched(previous, seconds)
     }
 
@@ -395,10 +413,23 @@ function useWatchTracking(focusedId, onFindWatched, durations) {
     startedAt.current = focusedId === null ? null : now
   }, [focusedId, onFindWatched])
 
+  // Fechar a aba (`pagehide`): envia o pendente com keepalive e zera, para o desmontar não repetir.
+  useEffect(() => {
+    function aoFecharPagina() {
+      const id = previousId.current
+      if (id === null || startedAt.current === null) return
+      const seconds = segundosRef.current(id, Date.now() - startedAt.current)
+      startedAt.current = Date.now()
+      if (seconds > 0) onFindWatched(id, seconds, { keepalive: true })
+    }
+    window.addEventListener('pagehide', aoFecharPagina)
+    return () => window.removeEventListener('pagehide', aoFecharPagina)
+  }, [onFindWatched])
+
   // Sair da tela de finds também fecha a visualização em andamento.
   useEffect(() => () => {
     if (previousId.current !== null && startedAt.current !== null) {
-      const seconds = attributedSeconds(Date.now() - startedAt.current, durationsRef.current.get(previousId.current))
+      const seconds = segundosRef.current(previousId.current, Date.now() - startedAt.current)
       if (seconds > 0) onFindWatched(previousId.current, seconds)
     }
   }, [onFindWatched])
@@ -480,7 +511,13 @@ function Finds({
   const findIds = useMemo(() => visibleFinds.map((find) => find.id), [visibleFinds])
   const durations = useMemo(() => new Map(visibleFinds.map((find) => [find.id, find.duration])), [visibleFinds])
   const focusedId = useFocusedFind(pageRef, findIds)
-  useWatchTracking(focusedId, onFindWatched, durations)
+  // Segundos reproduzidos por find com mídia, desde a última visualização registrada.
+  const reproduzidos = useRef(new Map())
+  const comMidia = useMemo(() => new Set(visibleFinds.filter((f) => f.midias?.length > 0).map((f) => f.id)), [visibleFinds])
+  const somarReproduzido = useCallback((id, delta) => {
+    reproduzidos.current.set(id, (reproduzidos.current.get(id) ?? 0) + delta)
+  }, [])
+  useWatchTracking(focusedId, onFindWatched, durations, reproduzidos, comMidia)
 
   // Abertura por find específico: o feed já nasce posicionado nele, antes da
   // primeira pintura, para não aparecer um salto de rolagem.
@@ -546,6 +583,8 @@ function Finds({
               isSaved={saved.has(find.id)}
               onToggleSave={onToggleSave}
               onShare={handleShare}
+              ativo={focusedId === find.id}
+              onReproduzido={somarReproduzido}
             />
           ))
         )}
