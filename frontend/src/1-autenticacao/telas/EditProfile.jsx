@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { OBJETIVOS } from '../modelo/objetivos'
 import {
   atualizarPerfil,
   ErroConflito,
@@ -41,7 +42,7 @@ const MENSAGEM_FOTO_GRANDE = 'A foto deve ter no máximo 2 MB.'
 const MENSAGEM_FOTO_FALHA_LEITURA = 'Não foi possível carregar a foto. Tente novamente.'
 const MENSAGEM_SUCESSO = 'Perfil atualizado com sucesso.'
 
-const CAMPOS_API = ['name', 'username', 'description', 'photo']
+const CAMPOS_API = ['name', 'username', 'description', 'photo', 'objective']
 
 const ID_ERRO_FORM = 'edit-profile-error'
 const ID_CAMPO = {
@@ -49,6 +50,7 @@ const ID_CAMPO = {
   username: 'edit-profile-username',
   description: 'edit-profile-description',
   photo: 'edit-profile-photo',
+  objective: 'edit-profile-objective',
 }
 
 // Mesmo espaçamento do rótulo em App.css, agora que dica e erro ficam fora do
@@ -64,6 +66,7 @@ function paraFormulario(perfil) {
     username: texto(perfil?.username),
     description: texto(perfil?.description),
     photo: texto(perfil?.photo),
+    objective: texto(perfil?.objective),
   }
 }
 
@@ -192,13 +195,15 @@ export default function EditProfile({ profile, onSaved, onBack }) {
     setSaved(false)
     setFormError('')
 
-    // Os quatro campos vão sempre, inclusive os não alterados (7.1).
+    // Os quatro campos vão sempre, inclusive os não alterados (7.1). O objetivo (F6) só vai
+    // quando mudou, e nunca como null por engano.
     const dados = {
       name: form.name.trim(),
       username: form.username.trim(),
       description: form.description.trim(),
       photo: form.photo,
     }
+    if (form.objective && form.objective !== texto(profile?.objective)) dados.objective = form.objective
 
     const validacao = validate(dados)
     setFieldErrors(validacao.fieldErrors)
@@ -373,6 +378,23 @@ export default function EditProfile({ profile, onSaved, onBack }) {
             </label>
             <small id={idDicaDescricao}>{contarCaracteres(form.description)}/160 caracteres</small>
             {mensagemCampo('description')}
+          </div>
+          <div style={ESTILO_CAMPO}>
+            <label htmlFor={ID_CAMPO.objective}>
+              <span>O que você quer do Choosen</span>
+              <select
+                id={ID_CAMPO.objective}
+                name="objective"
+                value={form.objective}
+                onChange={updateField('objective')}
+                aria-invalid={Boolean(fieldErrors.objective)}
+                aria-describedby={descritores('objective')}
+              >
+                {!form.objective && <option value="">Não informado</option>}
+                {OBJETIVOS.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+              </select>
+            </label>
+            {mensagemCampo('objective')}
           </div>
         </section>
 

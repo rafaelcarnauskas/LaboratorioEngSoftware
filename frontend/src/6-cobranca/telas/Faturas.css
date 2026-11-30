@@ -28,3 +28,11 @@
   height: 180px;
   background: #fff;
 }
+
+.caixa-email {
+  width: 100%;
+  min-height: 420px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+}

@@ -114,13 +114,14 @@ def limpar(usuario=Depends(usuario_atual), repo=Depends(get_repositorio)):
 
 
 @router.get("/tempo/resumo", response_model=ResumoTempo)
-def resumo(usuario=Depends(usuario_atual), repo=Depends(get_repositorio), agora=Depends(get_agora)):
-    return servico.resumo_tempo(repo, usuario, agora)
+def resumo(usuario=Depends(usuario_atual), repo=Depends(get_repositorio), agora=Depends(get_agora),
+           dados=Depends(get_dados)):
+    return servico.resumo_tempo(repo, usuario, agora, dados)
 
 
 @router.get("/tempo/preferencias", response_model=Preferencias)
-def ler_preferencias(usuario=Depends(usuario_atual), repo=Depends(get_repositorio)):
-    pref = repo.preferencia(usuario)
+def ler_preferencias(usuario=Depends(usuario_atual), repo=Depends(get_repositorio), dados=Depends(get_dados)):
+    pref = servico.preferencia_efetiva(repo, dados, usuario)
     return Preferencias(dailyLimit=pref.limite_diario, reminders=Lembretes(**pref.lembretes))
 
 
@@ -138,8 +139,8 @@ class PreferenciaCategoria(BaseModel):
 
 
 class VideoRecomendado(BaseModel):
-    """Mesmo formato do Video de GET /videos. video_publico não tem legenda, mídia nem
-    avaliações: caption vazio, mediaUrl e avaliação nulos."""
+    """Mesmo formato do Video de GET /videos. A legenda e a média vêm de video_publico; mídia e
+    avaliação do próprio usuário não (o front completa pelo catálogo)."""
     id: str
     title: str
     category: str
@@ -178,7 +179,8 @@ def recomendados(limite: int = Query(default=10, ge=1, le=50), usuario=Depends(u
         avatar=v["autor"].get("foto_url") or None, communityId=v["comunidade_id"], nicheId=v["nicho_id"],
         likes=v["curtidas"], commentCount=v["comentarios"], publishedAt=v["publicado_em"],
         postedAt=tempo_relativo(ler_instante(v["publicado_em"]), agora),
-        categoryPoints=v["pontos_categoria"],
+        categoryPoints=v["pontos_categoria"], caption=v.get("legenda") or "",
+        mediaAvaliacao=v.get("media_avaliacao"), totalAvaliacoes=v.get("total_avaliacoes") or 0,
     ) for v in servico.recomendados(repo, dados, usuario, limite)]
 
 

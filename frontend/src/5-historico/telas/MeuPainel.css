@@ -1,0 +1,41 @@
+.painel-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.painel-cartao {
+  padding: 12px 14px;
+  border: 1px solid #35445f;
+  border-radius: 8px;
+}
+
+.painel-cartao h2 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+
+.painel-erro {
+  color: #ffb4a8;
+}
+
+.painel-barras {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.painel-barras li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 4rem;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.7rem;
+}
+
+.painel-barra {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #f2b844 var(--largura), transparent var(--largura));
+}

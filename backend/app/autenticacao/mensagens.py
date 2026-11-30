@@ -35,6 +35,7 @@ def conteudo_usuario(usuario: Usuario) -> dict:
         "descricao": usuario.descricao or "",
         "foto_url": usuario.foto or "",
         "admin_comunidade": bool(usuario.is_community_admin),
+        "objetivo": usuario.objetivo,
         "atualizado_em": instante_iso(usuario.atualizado_em),
     }
 

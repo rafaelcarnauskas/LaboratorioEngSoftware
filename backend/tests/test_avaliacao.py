@@ -69,7 +69,8 @@ def test_put_concorrente_nao_vira_500(amb, monkeypatch):
             with fabrica.begin() as outra:
                 outra.add(Avaliacao(video_id=objeto.video_id, usuario_id=objeto.usuario_id, nota=1,
                                     avaliado_em=objeto.avaliado_em))
-        chamadas.append(objeto)
+        if isinstance(objeto, Avaliacao):  # avaliar agora também publica VideoAtualizado (outros merges)
+            chamadas.append(objeto)
         return resultado
 
     monkeypatch.setattr(Session, "merge", merge_com_concorrente)

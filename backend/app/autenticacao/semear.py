@@ -150,6 +150,7 @@ def _semear(db: Session) -> str:
                 foto="",
                 is_community_admin=True,
                 is_system_admin=True,
+                objetivo="entreter",
                 criado_em=agora,
                 atualizado_em=agora,
             )
@@ -162,6 +163,7 @@ def _semear(db: Session) -> str:
         usuario.username_normalizado = username_normalizado
         usuario.is_community_admin = True
         usuario.is_system_admin = True
+        usuario.objetivo = usuario.objetivo or "entreter"
         usuario.hash_senha = hash_senha
         usuario.atualizado_em = agora
         mensagem = MSG_RESTAURADO

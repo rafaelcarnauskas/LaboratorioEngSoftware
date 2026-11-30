@@ -254,6 +254,8 @@ class VideoService:
 
     def _conteudo(self, sessao: Session, linha: VideoTabela) -> dict:
         autor = self._autores({linha.autor_id}).get(linha.autor_id, {})
+        sessao.flush()  # a média já conta a avaliação desta transação
+        media, total = self._avaliacoes(sessao, [linha.id], None)[0].get(linha.id, (None, 0))
         return {
             "video_id": linha.id,
             "autor_id": linha.autor_id,
@@ -264,6 +266,9 @@ class VideoService:
             "categoria": linha.categoria,
             "duracao_segundos": linha.duracao_segundos,
             "thumbnail_url": linha.thumbnail_url,
+            "legenda": linha.legenda or "",
+            "media_avaliacao": round(float(media), 2) if media is not None else None,
+            "total_avaliacoes": total,
             "curtidas": _contar(sessao, Curtida, linha.id),
             "comentarios": _contar(sessao, Comentario, linha.id),
             "publicado_em": instante_iso(linha.publicado_em or agora_utc()),
@@ -356,9 +361,11 @@ class VideoService:
 
         def gravar() -> None:
             with self._fabrica.begin() as sessao:
-                self._publicado(sessao, video_id)
+                linha = self._publicado(sessao, video_id)
                 sessao.merge(Avaliacao(video_id=video_id, usuario_id=usuario_id, nota=nota,
                                        comentario=comentario, avaliado_em=agora_utc()))
+                # A busca ordena por avaliação a partir de video_publico (F6).
+                self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
 
         try:
             gravar()
@@ -368,9 +375,11 @@ class VideoService:
 
     def remover_avaliacao(self, video_id: str, usuario_id: str) -> Video:
         with self._fabrica.begin() as sessao:
-            self._publicado(sessao, video_id)
-            sessao.execute(delete(Avaliacao).where(Avaliacao.video_id == video_id,
-                                                   Avaliacao.usuario_id == usuario_id))
+            linha = self._publicado(sessao, video_id)
+            r = sessao.execute(delete(Avaliacao).where(Avaliacao.video_id == video_id,
+                                                       Avaliacao.usuario_id == usuario_id))
+            if r.rowcount:
+                self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
         return self.get_video(video_id, usuario_id)
 
     def minhas_avaliacoes(self, usuario_id: str) -> list[dict]:

@@ -227,3 +227,7 @@
   color: #f2b844;
   font-weight: 700;
 }
+
+.search-video-body > .search-video-summary { display: -webkit-box; margin: 0 0 8px; overflow: hidden; color: #d4dcea; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+.search-video-creator { align-self: flex-start; margin: 0 0 19px; padding: 0; border: 0; background: none; color: #b0bdcf; font: inherit; font-size: 0.68rem; cursor: pointer; text-decoration: underline; }
+.search-author-filter { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }

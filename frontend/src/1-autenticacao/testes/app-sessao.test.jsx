@@ -236,6 +236,7 @@ describe('App.jsx: entrada, sessão inválida e saída', { timeout: 15_000 }, ()
     await user.type(document.getElementById('signup-email'), 'ana@exemplo.com')
     await user.type(document.getElementById('signup-password'), 'senha12345')
     await user.type(document.getElementById('signup-confirm-password'), 'senha12345')
+    await user.selectOptions(document.getElementById('signup-objective'), 'entreter')
     await user.click(screen.getByTestId('cadastro-criar'))
 
     expect(await saudacao('Ana')).toBeTruthy()

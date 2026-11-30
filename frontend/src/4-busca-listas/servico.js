@@ -28,9 +28,11 @@ async function chamar(usuario, caminho, opcoes = {}) {
 }
 
 // duracao: 'any' | 'short' | 'long'; ordem: 'featured' | 'title' | 'shortest'
-export function buscarVideos({ termo = '', categoria, duracao = 'any', ordem = 'featured' } = {}) {
+export function buscarVideos({ termo = '', categoria, duracao = 'any', ordem = 'featured', comunidade, autor } = {}) {
   const params = new URLSearchParams({ termo, duracao, ordem })
   if (categoria && categoria !== 'All') params.set('categoria', categoria)
+  if (comunidade) params.set('comunidade', comunidade)
+  if (autor) params.set('autor', autor) // authorId do criador (F6)
   return chamar(null, `/busca?${params}`)
 }
 

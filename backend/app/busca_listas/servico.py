@@ -22,7 +22,7 @@ MAX_NOME = 60
 MAX_DESCRICAO = 180
 MAX_VIDEOS_POR_LISTA = 500
 DURACOES = ("any", "short", "long")
-ORDENS = ("featured", "title", "shortest")
+ORDENS = ("featured", "title", "shortest", "rating")
 LIMITE_CURTO = 60  # segundos: "1 minuto ou menos"
 
 
@@ -80,11 +80,11 @@ def _casa_duracao(video, duracao):
     return segundos <= LIMITE_CURTO if duracao == "short" else segundos > LIMITE_CURTO
 
 
-def texto_indexado(titulo, autor, categoria):
-    return normalizar(f"{titulo} {autor} {categoria}")
+def texto_indexado(titulo, autor, categoria, resumo=""):
+    return normalizar(f"{titulo} {autor} {categoria} {resumo}")
 
 
-def pesquisar(indice, termo="", categoria=None, duracao="any", ordem="featured"):
+def pesquisar(indice, termo="", categoria=None, duracao="any", ordem="featured", comunidade=None, autor=None):
     """`indice` é o RepositorioIndice. Todos os termos precisam aparecer no texto."""
     if duracao not in DURACOES:
         raise ValueError("duração inválida")
@@ -92,12 +92,16 @@ def pesquisar(indice, termo="", categoria=None, duracao="any", ordem="featured")
         raise ValueError("ordem inválida")
     termos = normalizar(termo).split()
     categoria = normalizar(categoria) or None
-    resultado = [v for v in indice.buscar(termos, categoria) if _casa_duracao(v, duracao)]
+    resultado = [v for v in indice.buscar(termos, categoria, comunidade or None, (autor or "").strip() or None)
+                 if _casa_duracao(v, duracao)]
     if ordem == "title":
         resultado.sort(key=lambda v: normalizar(v.title))
     elif ordem == "shortest":
         # vídeos sem duração vão para o fim, mantendo a ordem do catálogo
         resultado.sort(key=lambda v: (segundos_do_video(v) is None, segundos_do_video(v) or 0))
+    elif ordem == "rating":
+        # sem avaliação vão para o fim; empate: mais avaliações, depois a ordem do catálogo
+        resultado.sort(key=lambda v: (v.rating is None, -(v.rating or 0), -v.rating_count))
     return resultado
 
 
@@ -241,10 +245,15 @@ def ao_publicar_video(sessao, mensagem):
     if atual is not None and atual.atualizado_em > atualizado_em:
         return
     autor = c.get("autor_username", "")
+    resumo = c.get("legenda") or ""
     sessao.merge(IndiceBusca(
         video_id=c["video_id"],
         titulo=c["titulo"],
-        texto_normalizado=texto_indexado(c["titulo"], autor, c["categoria"]),
+        texto_normalizado=texto_indexado(c["titulo"], autor, c["categoria"], resumo),
+        resumo=resumo,
+        autor_id=c.get("autor_id"),
+        media_avaliacao=c.get("media_avaliacao"),
+        total_avaliacoes=c.get("total_avaliacoes") or 0,
         categoria=normalizar(c["categoria"]),
         comunidade_id=c.get("comunidade_id"),
         duracao_segundos=c.get("duracao_segundos"),

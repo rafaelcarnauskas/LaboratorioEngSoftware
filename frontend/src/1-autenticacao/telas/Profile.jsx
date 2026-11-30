@@ -13,6 +13,8 @@ import MinhasAvaliacoes from '../../3-videos/telas/MinhasAvaliacoes'
 import GestaoVideos from '../../3-videos/telas/GestaoVideos'
 import Faturas from '../../6-cobranca/telas/Faturas'
 import MeusDownloads from '../../3-videos/telas/MeusDownloads'
+import MeuPainel from '../../5-historico/telas/MeuPainel'
+import CaixaDeSaida from '../../6-cobranca/telas/CaixaDeSaida'
 
 const profileRoutes = {
   '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.' },
@@ -22,6 +24,8 @@ const profileRoutes = {
   '/profile/plan': { title: 'Meu plano' },
   '/profile/faturas': { title: 'Faturas' },
   '/profile/downloads': { title: 'Meus downloads' },
+  '/profile/painel': { title: 'Meu painel' },
+  '/profile/caixa-de-saida': { title: 'Caixa de saída' },
   '/profile/group-settings': { title: 'Configurações do grupo' },
   '/profile/notifications': { title: 'Notificações' },
   '/profile/whatsapp-alerts': { title: 'Alertas no WhatsApp' },
@@ -67,7 +71,7 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
   // abertura: o estado é ajustado durante o render (padrão do React para
   // derivar estado de props) e o efeito dispara a requisição.
   const deveCarregar = path === '/profile'
-    || ((path === '/profile/edit' || path === '/profile/videos') && carga.perfil === null)
+    || ((path === '/profile/edit' || path === '/profile/videos' || path === '/profile/caixa-de-saida') && carga.perfil === null)
   const [carregavaAntes, setCarregavaAntes] = useState(false)
   const [abertura, setAbertura] = useState(0)
   if (deveCarregar !== carregavaAntes) {
@@ -144,6 +148,24 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
       )
     }
     return <GestaoVideos onBack={() => onNavigate('/profile')} onCatalogoMudou={onCatalogoMudou} />
+  }
+
+  if (path === '/profile/caixa-de-saida') {
+    if (carga.perfil?.isSystemAdmin !== true) {
+      return (
+        <div className="profile-subpage" aria-busy={carga.status === 'carregando'}>
+          <button className="profile-back-button" type="button" onClick={() => onNavigate('/profile')}>← Voltar ao perfil</button>
+          <p className="profile-eyebrow">ADMINISTRAÇÃO</p>
+          <h1>Caixa de saída</h1>
+          {carga.perfil ? <p role="alert">Só o administrador do sistema vê a caixa de saída.</p> : <ProfileLoadState carga={carga} />}
+        </div>
+      )
+    }
+    return <CaixaDeSaida onBack={() => onNavigate('/profile')} />
+  }
+
+  if (path === '/profile/painel') {
+    return <MeuPainel onBack={() => onNavigate('/profile')} />
   }
 
   if (path === '/profile/faturas') {
@@ -313,6 +335,9 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                 {profile.isSystemAdmin && (
                   <ProfileLink className="admin-button profile-system-admin-button" label="▶  Gestão de vídeos ↗" onClick={() => onNavigate('/profile/videos')} />
                 )}
+                {profile.isSystemAdmin && (
+                  <ProfileLink className="admin-button profile-system-admin-button" label="✉  Caixa de saída ↗" onClick={() => onNavigate('/profile/caixa-de-saida')} />
+                )}
               </>
             ) : (
               <ProfileLoadState carga={carga} />
@@ -334,6 +359,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
             <ProfileAction icon="◷" label="Meu tempo" onClick={() => onNavigate('/profile/my-time')} />
             <ProfileAction icon="★" label="Minhas avaliações" onClick={() => onNavigate('/profile/ratings')} />
             <ProfileAction icon="⤓" label="Meus downloads" onClick={() => onNavigate('/profile/downloads')} />
+            <ProfileAction icon="▦" label="Meu painel" onClick={() => onNavigate('/profile/painel')} />
           </ProfileSection>
 
           <ProfileSection id="profile-plan" title="PLANO">

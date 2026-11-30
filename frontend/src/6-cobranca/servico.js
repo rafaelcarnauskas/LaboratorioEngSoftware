@@ -26,6 +26,8 @@ async function chamar(caminho, { method = 'GET', body, resposta = 'json' } = {})
 
 export const carregarConsumo = () => chamar('/consumo')
 export const listarFaturas = () => chamar('/faturas')
+// Só administrador do sistema (403 para os demais).
+export const carregarCaixaDeSaida = () => chamar('/caixa-de-saida')
 export const fecharFatura = () => chamar('/faturas', { method: 'POST' })
 
 const caminhoFatura = (id) => `/faturas/${encodeURIComponent(id)}`

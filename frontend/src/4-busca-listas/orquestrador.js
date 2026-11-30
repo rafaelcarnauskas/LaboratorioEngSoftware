@@ -6,25 +6,22 @@ import { searchVideos } from './modelo/search'
 import useLists from './modelo/useLists'
 import useVideoCatalog from './modelo/useVideoCatalog'
 import { apiAtiva, buscarVideos } from './servico'
-import { listarVideos } from '../3-videos/servico'
 
-// buscar(termo, categoria, duração) do diagrama de sequência. Devolve null quando
-// não há back, e a tela fica com o resultado local.
-export async function searchOnServer({ query, category, duration, sort, minRating = 0 }) {
+// buscar(termo, categoria, duração, ordem, comunidade, autor) do Serviço de Busca. Devolve null
+// quando não há back, e a tela fica com o resultado local. A nota mínima filtra a resposta.
+export async function searchOnServer({ query, category, duration, sort, minRating = 0, community = null, author = null }) {
   if (!apiAtiva) return null
   try {
-    // Ordenação/filtro por avaliação vêm de GET /videos; termo, categoria e duração seguem as regras locais.
-    if (sort === 'rating' || minRating) {
-      const videos = await listarVideos({ ordenar: 'avaliacao', notaMinima: minRating || undefined })
-      return searchVideos(videos.map(presentCatalogVideo), { query, category, duration, sort: 'featured' })
-    }
-    const resultado = await buscarVideos({ termo: query, categoria: category, duracao: duration, ordem: sort })
-    return resultado.map(presentVideo)
+    const resultado = await buscarVideos({
+      termo: query, categoria: category, duracao: duration, ordem: sort, comunidade: community, autor: author?.id,
+    })
+    return resultado.map(presentVideo).filter((v) => !minRating || (v.mediaAvaliacao ?? 0) >= minRating)
   } catch {
     return null
   }
 }
 
 export {
+  presentCatalogVideo,
   categoryDefinitions, categoryKey, resolveCategory, searchVideos, useLists, useVideoCatalog, videoCatalog,
 }

@@ -57,6 +57,10 @@ export function presentVideo(apiVideo) {
     color: visual.color,
     mediaAvaliacao: apiVideo.mediaAvaliacao ?? null,
     totalAvaliacoes: apiVideo.totalAvaliacoes ?? 0,
+    // F6: catálogo específico, resumo e perfil do criador
+    communityId: apiVideo.communityId ?? local?.communityId ?? null,
+    summary: apiVideo.summary ?? apiVideo.caption ?? '',
+    authorId: apiVideo.authorId ?? null,
   }
 }
 

@@ -1,6 +1,7 @@
 # Regras do Serviço de Histórico e do Serviço de Tempo de Uso.
 # Mesmas regras de frontend/src/5-historico/modelo (usage.js e useHistory.js).
 # Toda função que depende do relógio recebe `agora` (epoch em ms).
+from dataclasses import replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -117,9 +118,9 @@ def limpar_historico(repo, usuario):
     repo.limpar(usuario)
 
 
-def resumo_tempo(repo, usuario, agora):
+def resumo_tempo(repo, usuario, agora, dados=None):
     visualizacoes = repo.visualizacoes(usuario)
-    limite = repo.preferencia(usuario).limite_diario
+    limite = preferencia_efetiva(repo, dados, usuario).limite_diario
     semana = uso_semanal(visualizacoes, agora)
     hoje = semana[-1]["minutes"]
     return {
@@ -130,6 +131,29 @@ def resumo_tempo(repo, usuario, agora):
         "dailyLimit": limite,
         **estado_limite(hoje, limite),
     }
+
+
+# --- objetivo do usuário (F6) ---
+# Categorias que cada objetivo favorece; ``foco`` favorece vídeos curtos e um limite menor.
+CATEGORIAS_DO_OBJETIVO = {"aprender": {"tips", "technology", "curiosities"},
+                          "entreter": {"humor", "cute", "sports"}, "foco": set()}
+CURTO_SEGUNDOS = 60
+LIMITE_FOCO = 30
+
+
+def objetivo_do_usuario(dados, usuario):
+    if dados is None:
+        return None
+    perfil = dados.obter(USUARIO_PUBLICO, usuario)
+    return (perfil or {}).get("objetivo")
+
+
+def preferencia_efetiva(repo, dados, usuario):
+    """Sem preferência salva, ``foco`` começa com 30 min de limite diário."""
+    pref = repo.preferencia(usuario)
+    if not pref.salva and objetivo_do_usuario(dados, usuario) == "foco":
+        return replace(pref, limite_diario=LIMITE_FOCO)
+    return pref
 
 
 def atualizar_preferencias(repo, usuario, limite_diario, lembretes):
@@ -174,16 +198,20 @@ def preferencias_categorias(repo, dados, usuario):
 
 
 def recomendados(repo, dados, usuario, limite=10):
-    """Vídeos não vistos, das categorias de mais pontos para as de menos; empate: mais recente.
-    Sem histórico, sai só a ordem por mais recente."""
+    """Vídeos não vistos, das categorias de mais pontos para as de menos. Empate: categorias do
+    objetivo do usuário primeiro (``foco``: vídeos de até 60 s), depois o mais recente.
+    Sem histórico (partida a frio), decide o objetivo e depois a recência."""
     visualizacoes = repo.visualizacoes(usuario)
     catalogo = {v["video_id"]: v for v in dados.listar(VIDEO_PUBLICO)}
     pontos = _pontos(visualizacoes, catalogo)
     vistos = {v.find_id for v in visualizacoes}
+    objetivo = objetivo_do_usuario(dados, usuario)
+    do_objetivo = CATEGORIAS_DO_OBJETIVO.get(objetivo, set())
     candidatos = sorted(
         (v for v in catalogo.values() if v["video_id"] not in vistos),
-        key=lambda v: (-pontos.get(v["categoria"], 0), -ler_instante(v["publicado_em"]).timestamp(),
-                       v["video_id"]),
+        key=lambda v: (-pontos.get(v["categoria"], 0), v["categoria"] not in do_objetivo,
+                       objetivo == "foco" and v["duracao_segundos"] > CURTO_SEGUNDOS,
+                       -ler_instante(v["publicado_em"]).timestamp(), v["video_id"]),
     )[:limite]
     autores = {a["usuario_id"]: a for a in dados.listar(
         USUARIO_PUBLICO, usuario_id=sorted({v["autor_id"] for v in candidatos}))} if candidatos else {}

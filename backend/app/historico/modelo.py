@@ -32,6 +32,7 @@ class Visualizacao:
 class PreferenciaTempo:
     limite_diario: int = 60
     lembretes: dict = field(default_factory=lambda: {"bedtime": True, "screenTime": True, "weekly": False})
+    salva: bool = False  # False = padrão (o usuário nunca salvou)
 
 
 class BaseHistorico(DeclarativeBase):
@@ -111,7 +112,7 @@ def _preferencia(s: Session, usuario):
         return PreferenciaTempo()
     return PreferenciaTempo(p.limite_diario_minutos, {"bedtime": p.lembrete_dormir,
                                                       "screenTime": p.lembrete_tempo_tela,
-                                                      "weekly": p.resumo_semanal})
+                                                      "weekly": p.resumo_semanal}, salva=True)
 
 
 def _salvar_preferencia(s: Session, usuario, preferencia):

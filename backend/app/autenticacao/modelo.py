@@ -44,6 +44,8 @@ class Usuario(Base):
     foto: Mapped[str] = mapped_column(Text, nullable=False, default="")
     is_community_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_system_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Identificador de negócio (F6): o benefício que o usuário quer; nulo = não informado.
+    objetivo: Mapped[str | None] = mapped_column(String(20), nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DataHoraUTC, nullable=False)
     atualizado_em: Mapped[datetime] = mapped_column(DataHoraUTC, nullable=False)
 

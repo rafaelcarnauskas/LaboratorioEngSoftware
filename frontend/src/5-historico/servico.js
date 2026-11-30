@@ -37,6 +37,8 @@ export const salvarPreferencias = (usuario, settings) =>
 
 export const carregarCategoriasPreferidas = () => chamar(null, '/historico/preferencias/categorias')
 
+export const carregarResumoTempo = () => chamar(null, '/tempo/resumo')
+
 export const carregarRecomendados = (limite = 10) => chamar(null, `/historico/recomendados?limite=${limite}`)
 
 // Posição de reprodução (F5). GET: 404 = sem posição (null). PUT: 200 ou 204 (passou de 90 %, apagada).
