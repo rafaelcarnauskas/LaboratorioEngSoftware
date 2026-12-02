@@ -14,8 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, deferred, mapped_column
 
 from app.db.base import UUID, DataHoraTZ
 from app.mensageria.outbox import MensagemEnviadaMixin, MensagemRecebidaMixin
@@ -90,6 +90,17 @@ class Reproducao(BaseVideos):
     iniciada_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
 
 
+class ArquivoMidia(BaseVideos):
+    """Cópia oficial dos arquivos de um vídeo enviado (360.mp4, 720.mp4, capa.jpg); a pasta é só cache."""
+
+    __tablename__ = "arquivo_midia"
+
+    video_id: Mapped[str] = mapped_column(String(80), primary_key=True)  # sem FK: gravado antes do vídeo
+    nome: Mapped[str] = mapped_column(String(20), primary_key=True)
+    tamanho: Mapped[int] = mapped_column(Integer, nullable=False)
+    conteudo: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+
+
 class MensagemEnviada(MensagemEnviadaMixin, BaseVideos):
     """Outbox: VideoPublicado, VideoAtualizado, VideoRemovido e ReproducaoRegistrada."""
 
@@ -118,4 +129,4 @@ class Video:
     total_avaliacoes: int = 0
     minha_avaliacao: int | None = None
     meu_comentario: str | None = None
-    midias: tuple = ()  # F5: ({q, url, kbps}, ...) com arquivo no disco
+    midias: tuple = ()  # F5: ({q, url, kbps}, ...) com arquivo no banco

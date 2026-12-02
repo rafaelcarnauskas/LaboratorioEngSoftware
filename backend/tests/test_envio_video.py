@@ -47,6 +47,7 @@ def test_usuario_comum_publica_com_duracao_qualidades_e_capa(amb, pasta, tmp_pat
     assert video["image"] == f"/api/v1/videos/{video['id']}/capa"
     assert _sobras(pasta) == [video["id"]]  # nada provisório sobrou
 
+    shutil.rmtree(pasta)  # o banco tem a cópia oficial: deploy/servidor que dorme não perde nada
     capa = amb.cliente.get(video["image"])
     assert capa.status_code == 200 and capa.headers["content-type"] == "image/jpeg"
     assert amb.cliente.get(video["midias"][0]["url"]).status_code == 200
@@ -106,4 +107,5 @@ def test_so_autor_ou_admin_edita_e_remove(amb, pasta, tmp_path):
 
     assert c.delete(url, headers=ana.headers).status_code == 204
     assert c.get(url).status_code == 404 and c.get(video["image"]).status_code == 404
+    assert _sobras(pasta) == []  # cache e cópia no banco apagados
     assert c.delete(url, headers=amb.admin.headers).status_code == 404

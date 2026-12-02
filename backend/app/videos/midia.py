@@ -1,6 +1,7 @@
 """Arquivos de mídia dos vídeos: ``<MIDIA_DIR>/<video_id>/{360,720}.mp4`` e ``capa.jpg``.
 
-Vêm do envio do usuário (:func:`converter`, com ffmpeg); não vão para o git. Só id válido e
+Vêm do envio do usuário (:func:`converter`, com ffmpeg). A cópia oficial fica no banco
+(``arquivo_midia``); a pasta é cache, refeita do banco quando some (deploy, servidor que dorme). Só id válido e
 qualidade conhecida viram caminho, e o caminho final tem de ficar dentro da pasta.
 """
 
@@ -25,21 +26,13 @@ def _dentro(pasta: Path, video_id: str, nome: str) -> Path | None:
     return caminho
 
 
-def arquivo(pasta: Path, video_id: str, q: int) -> Path | None:
-    return _dentro(pasta, video_id, f"{q}.mp4") if q in QUALIDADES else None
-
-
-def capa(pasta: Path, video_id: str) -> Path | None:
-    return _dentro(pasta, video_id, "capa.jpg")
-
-
-def midias(pasta: Path, video_id: str, duracao_segundos: int) -> list[dict]:
-    """Qualidades com arquivo no disco; kbps real = tamanho ÷ duração."""
+def midias(tamanhos: dict[str, int], video_id: str, duracao_segundos: int) -> list[dict]:
+    """Qualidades com arquivo (``{nome: bytes}``); kbps real = tamanho ÷ duração."""
     resultado = []
     for q in QUALIDADES:
-        caminho = arquivo(pasta, video_id, q)
-        if caminho is not None:
-            kbps = round(caminho.stat().st_size * 8 / 1000 / max(duracao_segundos, 1))
+        tamanho = tamanhos.get(f"{q}.mp4")
+        if tamanho is not None:
+            kbps = round(tamanho * 8 / 1000 / max(duracao_segundos, 1))
             resultado.append({"q": q, "url": f"/api/v1/videos/{video_id}/midia?q={q}", "kbps": kbps})
     return resultado
 

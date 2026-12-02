@@ -1,8 +1,8 @@
-"""F5 etapa 1: arquivo de mídia servido com Range e ``midias`` no vídeo."""
+"""F5 etapa 1: arquivo de mídia servido com Range e ``midias`` no vídeo; banco + pasta como cache."""
 
 import pytest
 
-from app.videos.modelo import VideoTabela
+from app.videos.modelo import ArquivoMidia, VideoTabela
 
 CONTEUDO = bytes(range(256)) * 40  # 10240 bytes "de vídeo"
 
@@ -14,10 +14,8 @@ def midia(amb, tmp_path):
     amb.criar_video("v1", "sports", duracao=10)
 
     def gravar(video_id="v1", q=360, conteudo=CONTEUDO):
-        destino = pasta / video_id / f"{q}.mp4"
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_bytes(conteudo)
-        return destino
+        with amb.app.state.plataforma.videos._fabrica.begin() as sessao:
+            sessao.add(ArquivoMidia(video_id=video_id, nome=f"{q}.mp4", tamanho=len(conteudo), conteudo=conteudo))
 
     return gravar
 
@@ -62,7 +60,18 @@ def test_404_removido_rascunho_ausente_e_422_qualidade(amb, midia):
     assert c.get("/api/v1/videos/v1/midia").status_code == 404
 
 
-def test_caminho_fica_dentro_da_pasta(amb, midia, tmp_path):
+def test_pasta_e_cache_refeito_do_banco(amb, midia):
+    import shutil
+
+    midia()
+    pasta = amb.app.state.plataforma.videos.midia_dir
+    assert amb.cliente.get("/api/v1/videos/v1/midia").content == CONTEUDO
+    assert (pasta / "v1" / "360.mp4").read_bytes() == CONTEUDO  # gravou o cache
+    shutil.rmtree(pasta)  # deploy ou servidor que dormiu
+    assert amb.cliente.get("/api/v1/videos/v1/midia", headers={"Range": "bytes=0-9"}).content == CONTEUDO[:10]
+
+
+def test_cache_fica_dentro_da_pasta(amb, midia, tmp_path):
     from app.videos import midia as modulo
 
     midia()
@@ -70,10 +79,10 @@ def test_caminho_fica_dentro_da_pasta(amb, midia, tmp_path):
     fora.mkdir()
     (fora / "360.mp4").write_bytes(b"segredo")
     pasta = amb.app.state.plataforma.videos.midia_dir
+    pasta.mkdir(parents=True, exist_ok=True)
     (pasta / "link").symlink_to(fora, target_is_directory=True)
-    assert modulo.arquivo(pasta, "link", 360) is None  # symlink para fora da pasta
-    assert modulo.arquivo(pasta, "..", 360) is None
-    assert modulo.arquivo(pasta, "v1", 360) is not None
+    assert modulo._dentro(pasta, "link", "360.mp4") is None  # symlink para fora da pasta
+    assert modulo._dentro(pasta, "..", "360.mp4") is None
 
 
 def test_midias_so_com_arquivo_presente_e_kbps_real(amb, midia):
