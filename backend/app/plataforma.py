@@ -25,6 +25,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.autenticacao import modelo as modelo_autenticacao
 from app.autenticacao.mensagens import ligar_mensagens_de_usuarios
+from app.cobranca import modelo as modelo_cobranca
+from app.cobranca.correio import Correio
+from app.cobranca.servico import ServicoCobranca, Tarifas
 from app.busca_listas import modelo as modelo_busca
 from app.busca_listas import servico as servico_busca
 from app.comunidades import modelo as modelo_comunidades
@@ -42,6 +45,7 @@ from app.infraestrutura.dados import ServidorDadosCompartilhados
 from app.mensageria import (
     AUTENTICACAO,
     BUSCA_LISTAS,
+    COBRANCA,
     COMUNIDADES,
     HISTORICO,
     INFRAESTRUTURA,
@@ -51,6 +55,7 @@ from app.mensageria import (
     VIDEO_PUBLICADO,
     VIDEO_REMOVIDO,
     VIDEOS,
+    VISUALIZACAO_REGISTRADA,
 )
 from app.mensageria.outbox import Outbox, consumidor
 from app.videos import modelo as modelo_videos
@@ -69,6 +74,8 @@ class BuscaListas:
 @dataclass
 class Historico:
     repositorio: modelo_historico.RepositorioSQL
+    fabrica: sessionmaker
+    outbox: Outbox
 
 
 @dataclass
@@ -85,6 +92,7 @@ class Plataforma:
     reproducoes: PlaybackService | None = None
     busca_listas: BuscaListas | None = None
     historico: Historico | None = None
+    cobranca: ServicoCobranca | None = None
 
     def preparar(self) -> None:
         """Registra serviços/permissões e publica o que ficou pendente. Não lança."""
@@ -131,6 +139,7 @@ def montar_plataforma(config) -> Plataforma:
         VIDEOS: modelo_videos.MensagemEnviada,
         BUSCA_LISTAS: modelo_busca.MensagemEnviada,
         HISTORICO: modelo_historico.MensagemEnviada,
+        COBRANCA: modelo_cobranca.MensagemEnviada,
     }
     for servico_id, modelo in modelos_outbox.items():
         outbox = Outbox(servico_id, fabricas[servico_id], modelo, barramento)
@@ -149,7 +158,7 @@ def montar_plataforma(config) -> Plataforma:
     ))
 
     # Vídeos
-    p.videos = VideoService(fabricas[VIDEOS], p.outboxes[VIDEOS], p.clientes[VIDEOS])
+    p.videos = VideoService(fabricas[VIDEOS], p.outboxes[VIDEOS], p.clientes[VIDEOS], config.midia_dir)
     p.reproducoes = PlaybackService(p.videos)
     barramento.registrar_consumidor(VIDEOS, consumidor(
         fabricas[VIDEOS], modelo_videos.MensagemRecebida,
@@ -174,12 +183,26 @@ def montar_plataforma(config) -> Plataforma:
     ))
 
     # Histórico
-    p.historico = Historico(repositorio=modelo_historico.RepositorioSQL(fabricas[HISTORICO]))
+    p.historico = Historico(repositorio=modelo_historico.RepositorioSQL(fabricas[HISTORICO]),
+                            fabrica=fabricas[HISTORICO], outbox=p.outboxes[HISTORICO])
     barramento.registrar_consumidor(HISTORICO, consumidor(
         fabricas[HISTORICO], modelo_historico.MensagemRecebida,
         {
-            REPRODUCAO_REGISTRADA: servico_historico.ao_registrar_reproducao,
+            REPRODUCAO_REGISTRADA: lambda sessao, mensagem: servico_historico.ao_registrar_reproducao(
+                sessao, mensagem, p.outboxes[HISTORICO]),
             USUARIO_REMOVIDO: servico_historico.ao_remover_usuario,
+        },
+    ))
+
+    # Cobrança
+    p.cobranca = ServicoCobranca(fabricas[COBRANCA], p.clientes[COBRANCA], Tarifas(
+        config.tarifa_parcial_centavos, config.tarifa_completo_centavos, config.tarifa_minuto_centavos),
+        Correio(config.smtp_host, config.smtp_port, config.smtp_usuario, config.smtp_senha, config.smtp_remetente))
+    barramento.registrar_consumidor(COBRANCA, consumidor(
+        fabricas[COBRANCA], modelo_cobranca.MensagemRecebida,
+        {
+            VISUALIZACAO_REGISTRADA: p.cobranca.ao_registrar_visualizacao,
+            USUARIO_REMOVIDO: p.cobranca.ao_remover_usuario,
         },
     ))
     return p

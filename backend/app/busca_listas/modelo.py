@@ -21,11 +21,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     Enum,
+    Float,
     ForeignKeyConstraint,
     Integer,
     String,
     Text,
     delete,
+    func,
+    or_,
     select,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -78,6 +81,11 @@ class IndiceBusca(BaseBuscaListas):
     duracao_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Também copiados de video_publico, para a busca responder sem chamada remota.
     autor: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    # F6: resumo (legenda), autor_id (filtro por perfil) e avaliação (ordem=rating).
+    resumo: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    autor_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    media_avaliacao: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_avaliacoes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     publicado_em: Mapped[datetime | None] = mapped_column(DataHoraTZ, nullable=True)
     atualizado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
@@ -112,6 +120,10 @@ class VideoIndexado:
     community_id: str | None
     image: str | None
     duration: int | None
+    summary: str = ""
+    author_id: str | None = None
+    rating: float | None = None
+    rating_count: int = 0
 
 
 def _para_ms(instante: datetime) -> int:
@@ -187,13 +199,19 @@ class RepositorioIndice:
     def __init__(self, fabrica: sessionmaker) -> None:
         self._sessao = fabrica
 
-    def buscar(self, termos: list[str], categoria: str | None) -> list[VideoIndexado]:
-        """Vídeos cujo texto normalizado contém todos os termos, do mais recente ao mais antigo."""
+    def buscar(self, termos: list[str], categoria: str | None, comunidade: str | None = None,
+               autor: str | None = None) -> list[VideoIndexado]:
+        """Vídeos cujo texto normalizado contém todos os termos, do mais recente ao mais antigo.
+        ``autor``: id do criador ou username exato (sem diferenciar maiúsculas)."""
         consulta = select(IndiceBusca)
         for termo in termos:
             consulta = consulta.where(IndiceBusca.texto_normalizado.contains(termo, autoescape=True))
         if categoria:
             consulta = consulta.where(IndiceBusca.categoria == categoria)
+        if comunidade:
+            consulta = consulta.where(IndiceBusca.comunidade_id == comunidade)
+        if autor:
+            consulta = consulta.where(or_(IndiceBusca.autor_id == autor, func.lower(IndiceBusca.autor) == autor.lower()))
         consulta = consulta.order_by(IndiceBusca.publicado_em.desc(), IndiceBusca.video_id)
         with self._sessao() as s:
             return [self._montar(l) for l in s.scalars(consulta)]
@@ -205,4 +223,5 @@ class RepositorioIndice:
     @staticmethod
     def _montar(l: IndiceBusca) -> VideoIndexado:
         return VideoIndexado(l.video_id, l.titulo, l.autor, l.categoria, l.comunidade_id,
-                             l.thumbnail_url, l.duracao_segundos)
+                             l.thumbnail_url, l.duracao_segundos, l.resumo or "", l.autor_id,
+                             l.media_avaliacao, l.total_avaliacoes or 0)

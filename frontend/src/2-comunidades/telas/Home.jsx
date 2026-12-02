@@ -1,5 +1,6 @@
 import { countByCommunity } from '../../3-videos/orquestrador'
 import { formatTime } from '../../5-historico/orquestrador'
+import ParaVoce from '../../5-historico/telas/ParaVoce'
 
 // Card de comunidade da Home: nome, ícone, descrição,
 // membros e a contagem de finds da comunidade.
@@ -27,12 +28,14 @@ function CommunityTile({ community, onOpen }) {
   )
 }
 
-function Home({ firstName, joined, suggested, recent, onOpenCommunity, onOpenFind }) {
+function Home({ firstName, joined, suggested, recent, onOpenCommunity, onOpenFind, showForYou = false }) {
   return (
     <div className="home-main">
       <p className="home-eyebrow">HOME</p>
       <h1>Olá, {firstName} <span aria-hidden="true">👋</span></h1>
       <p className="home-subtitle">O que você quer assistir hoje?</p>
+
+      {showForYou && <ParaVoce onOpenFind={onOpenFind} />}
 
       <section className="home-section" aria-labelledby="home-communities-title">
         <h2 id="home-communities-title">Suas comunidades</h2>

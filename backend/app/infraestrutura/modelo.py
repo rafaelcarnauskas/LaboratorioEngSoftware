@@ -16,7 +16,7 @@ Compartilhados (:mod:`app.infraestrutura.dados`) e pelo barramento
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.db.base import JSONB, UUID, DataHoraTZ
@@ -42,6 +42,7 @@ class UsuarioPublico(BaseCompartilhado):
     descricao: Mapped[str] = mapped_column(Text, nullable=False, default="")
     foto_url: Mapped[str] = mapped_column(Text, nullable=False, default="")
     admin_comunidade: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    objetivo: Mapped[str | None] = mapped_column(String(20), nullable=True)  # F6; só o próprio usuário vê
     atualizado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
 
 
@@ -90,6 +91,9 @@ class VideoPublico(BaseCompartilhado):
     categoria: Mapped[str] = mapped_column(String(40), nullable=False)
     duracao_segundos: Mapped[int] = mapped_column(Integer, nullable=False)
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    legenda: Mapped[str] = mapped_column(Text, nullable=False, default="")  # resumo na busca (F6)
+    media_avaliacao: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_avaliacoes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     curtidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     comentarios: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     publicado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)

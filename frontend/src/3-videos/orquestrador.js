@@ -20,6 +20,12 @@ export function relatedCommunities(visibleFinds, { community = null, category = 
     })
 }
 
+// "Reproduzir o comentário no WhatsApp de um grupo": o wa.me deixa escolher a conversa.
+export function linkWhatsApp({ titulo, nota, comentario = null, url = '' }) {
+  const texto = `${titulo} — ${nota}★${comentario ? `: ${comentario}` : ''}${url ? ` ${url}` : ''}`
+  return `https://wa.me/?text=${encodeURIComponent(texto)}`
+}
+
 // Link absoluto que abre o Finds já posicionado neste vídeo (botão Compartilhar).
 export function findShareUrl(find, origin = window.location.origin) {
   return origin + buildUrl({ screen: 'finds', communityId: find.communityId, findId: find.id })

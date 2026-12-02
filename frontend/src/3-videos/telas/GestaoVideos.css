@@ -1,0 +1,157 @@
+.videos-page {
+  color: #f5f7fb;
+  font-size: 0.68rem;
+}
+
+.videos-toolbar,
+.videos-form-actions,
+.videos-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.videos-toolbar {
+  margin: 16px 0;
+}
+
+.videos-page button {
+  min-height: 26px;
+  padding: 0 12px;
+  border: 1px solid #1d2738;
+  border-radius: 6px;
+  background: #35445f;
+  color: #f5f7fb;
+  cursor: pointer;
+  font: inherit;
+}
+
+.videos-page button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.videos-page .videos-primary {
+  border-color: #f2b844;
+  background: #f2b844;
+  color: #2d374c;
+  font-weight: 700;
+}
+
+.videos-page .videos-danger {
+  border-color: #e0786a;
+  background: #e0786a;
+  color: #1d2738;
+}
+
+.videos-page .profile-back-button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.videos-file {
+  display: none;
+}
+
+.videos-error {
+  color: #ffb4a8;
+}
+
+.videos-notice {
+  color: #9fe0b8;
+}
+
+.videos-empty {
+  color: #aeb9c9;
+}
+
+.videos-report,
+.videos-form {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #1d2738;
+  border-radius: 10px;
+  background: #40516c;
+}
+
+.videos-report ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: #ffb4a8;
+}
+
+.videos-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.videos-form h2,
+.videos-form-actions {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.videos-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #d2d9e4;
+}
+
+.videos-form input,
+.videos-form textarea {
+  padding: 6px 8px;
+  border: 1px solid #1d2738;
+  border-radius: 6px;
+  background: #2d374c;
+  color: #f5f7fb;
+  font: inherit;
+}
+
+.videos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.videos-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid #1d2738;
+  border-radius: 10px;
+  background: #40516c;
+}
+
+.videos-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.videos-row-copy small {
+  color: #aeb9c9;
+}
+
+.videos-stars {
+  color: #f2b844;
+  font-size: 0.9rem;
+  letter-spacing: 2px;
+}
+
+.downloads-video {
+  width: 100%;
+  max-height: 60vh;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #000000;
+}

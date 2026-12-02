@@ -46,6 +46,10 @@ class VideoResultado(BaseModel):
     communityId: str
     image: str | None
     durationSeconds: int | None
+    summary: str = ""  # resumo (legenda do vídeo)
+    authorId: str | None = None  # para "Vídeos de @autor"; o objetivo do autor nunca sai
+    mediaAvaliacao: float | None = None
+    totalAvaliacoes: int = 0
 
 
 class ListaSaida(BaseModel):
@@ -83,7 +87,8 @@ class ListasDoVideo(BaseModel):
 def _video(v):
     return VideoResultado(id=v.id, title=v.title, creator=v.author, category=v.category,
                           communityId=v.community_id or "", image=v.image,
-                          durationSeconds=servico.segundos_do_video(v))
+                          durationSeconds=servico.segundos_do_video(v), summary=v.summary,
+                          authorId=v.author_id, mediaAvaliacao=v.rating, totalAvaliacoes=v.rating_count)
 
 
 def _lista(lista):
@@ -113,9 +118,12 @@ def _executar(funcao, *args, **kwargs):
 def buscar(termo: str = Query(default="", max_length=200),
            categoria: str | None = Query(default=None, max_length=60),
            duracao: Literal["any", "short", "long"] = "any",
-           ordem: Literal["featured", "title", "shortest"] = "featured",
+           ordem: Literal["featured", "title", "shortest", "rating"] = "featured",
+           comunidade: str | None = Query(default=None, max_length=80),
+           autor: str | None = Query(default=None, max_length=80),
            indice=Depends(get_indice)):
-    return [_video(v) for v in _executar(servico.pesquisar, indice, termo, categoria, duracao, ordem)]
+    return [_video(v) for v in _executar(servico.pesquisar, indice, termo, categoria, duracao, ordem,
+                                         comunidade, autor)]
 
 
 # --- Serviço de Listas ---

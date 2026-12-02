@@ -1,10 +1,12 @@
 # Regras do Serviço de Histórico e do Serviço de Tempo de Uso.
 # Mesmas regras de frontend/src/5-historico/modelo (usage.js e useHistory.js).
 # Toda função que depende do relógio recebe `agora` (epoch em ms).
+from dataclasses import replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.mensageria import ler_instante
+from app.infraestrutura.catalogo import USUARIO_PUBLICO, VIDEO_PUBLICO
+from app.mensageria import VISUALIZACAO_REGISTRADA, ler_instante
 
 from .modelo import LEMBRETES, PreferenciaTempo, RepositorioNaSessao, Visualizacao, apagar_usuario
 
@@ -90,13 +92,17 @@ def agrupar_historico(visualizacoes, agora):
 
 # --- operações usadas pela API ---
 
-def registrar_visualizacao(repo, usuario, find_id, segundos, assistido_em):
+def registrar_visualizacao(repo, usuario, find_id, segundos, assistido_em, outbox=None):
+    """Com ``outbox`` (e ``repo`` na sessão), publica VisualizacaoRegistrada com o incremento."""
     if not find_id:
         raise ValueError("findId vazio")
     if not 0 < segundos <= MAX_SEGUNDOS:
         raise ValueError("segundos fora do intervalo")
     atual = mesclar(repo.visualizacoes(usuario), Visualizacao(find_id, segundos, assistido_em))
     repo.salvar_visualizacoes(usuario, atual)
+    if outbox is not None:
+        outbox.registrar(repo.sessao, VISUALIZACAO_REGISTRADA, find_id,
+                         {"usuario_id": usuario, "video_id": find_id, "segundos": segundos})
     return next(v for v in atual if v.find_id == find_id)
 
 
@@ -112,9 +118,9 @@ def limpar_historico(repo, usuario):
     repo.limpar(usuario)
 
 
-def resumo_tempo(repo, usuario, agora):
+def resumo_tempo(repo, usuario, agora, dados=None):
     visualizacoes = repo.visualizacoes(usuario)
-    limite = repo.preferencia(usuario).limite_diario
+    limite = preferencia_efetiva(repo, dados, usuario).limite_diario
     semana = uso_semanal(visualizacoes, agora)
     hoje = semana[-1]["minutes"]
     return {
@@ -127,6 +133,29 @@ def resumo_tempo(repo, usuario, agora):
     }
 
 
+# --- objetivo do usuário (F6) ---
+# Categorias que cada objetivo favorece; ``foco`` favorece vídeos curtos e um limite menor.
+CATEGORIAS_DO_OBJETIVO = {"aprender": {"tips", "technology", "curiosities"},
+                          "entreter": {"humor", "cute", "sports"}, "foco": set()}
+CURTO_SEGUNDOS = 60
+LIMITE_FOCO = 30
+
+
+def objetivo_do_usuario(dados, usuario):
+    if dados is None:
+        return None
+    perfil = dados.obter(USUARIO_PUBLICO, usuario)
+    return (perfil or {}).get("objetivo")
+
+
+def preferencia_efetiva(repo, dados, usuario):
+    """Sem preferência salva, ``foco`` começa com 30 min de limite diário."""
+    pref = repo.preferencia(usuario)
+    if not pref.salva and objetivo_do_usuario(dados, usuario) == "foco":
+        return replace(pref, limite_diario=LIMITE_FOCO)
+    return pref
+
+
 def atualizar_preferencias(repo, usuario, limite_diario, lembretes):
     if limite_diario not in OPCOES_LIMITE:
         raise ValueError("limite fora das opções")
@@ -137,14 +166,92 @@ def atualizar_preferencias(repo, usuario, limite_diario, lembretes):
     return pref
 
 
+# --- preferências por categoria ---
+# Categoria e duração vêm de video_publico (banco compartilhado), lidas pelo cliente do Histórico.
+
+def peso_visualizacao(segundos, duracao):
+    """clicado (<10% da duração) = 1, parcial (10–89%) = 2, assistido (>=90%) = 3."""
+    fracao = segundos / duracao if duracao > 0 else 0
+    if fracao >= 0.9:
+        return 3
+    if fracao >= 0.1:
+        return 2
+    return 1
+
+
+def _pontos(visualizacoes, videos):
+    pontos = {}
+    for v in visualizacoes:
+        video = videos.get(v.find_id)
+        if video is not None:
+            categoria = video["categoria"]
+            pontos[categoria] = pontos.get(categoria, 0) + peso_visualizacao(v.segundos, video["duracao_segundos"])
+    return pontos
+
+
+def preferencias_categorias(repo, dados, usuario):
+    visualizacoes = repo.visualizacoes(usuario)
+    ids = sorted({v.find_id for v in visualizacoes})
+    videos = {v["video_id"]: v for v in dados.listar(VIDEO_PUBLICO, video_id=ids)} if ids else {}
+    pontos = _pontos(visualizacoes, videos)
+    return [{"categoria": c, "pontos": p} for c, p in sorted(pontos.items(), key=lambda i: (-i[1], i[0]))]
+
+
+def recomendados(repo, dados, usuario, limite=10):
+    """Vídeos não vistos, das categorias de mais pontos para as de menos. Empate: categorias do
+    objetivo do usuário primeiro (``foco``: vídeos de até 60 s), depois o mais recente.
+    Sem histórico (partida a frio), decide o objetivo e depois a recência."""
+    visualizacoes = repo.visualizacoes(usuario)
+    catalogo = {v["video_id"]: v for v in dados.listar(VIDEO_PUBLICO)}
+    pontos = _pontos(visualizacoes, catalogo)
+    vistos = {v.find_id for v in visualizacoes}
+    objetivo = objetivo_do_usuario(dados, usuario)
+    do_objetivo = CATEGORIAS_DO_OBJETIVO.get(objetivo, set())
+    candidatos = sorted(
+        (v for v in catalogo.values() if v["video_id"] not in vistos),
+        key=lambda v: (-pontos.get(v["categoria"], 0), v["categoria"] not in do_objetivo,
+                       objetivo == "foco" and v["duracao_segundos"] > CURTO_SEGUNDOS,
+                       -ler_instante(v["publicado_em"]).timestamp(), v["video_id"]),
+    )[:limite]
+    autores = {a["usuario_id"]: a for a in dados.listar(
+        USUARIO_PUBLICO, usuario_id=sorted({v["autor_id"] for v in candidatos}))} if candidatos else {}
+    return [{**v, "autor": autores.get(v["autor_id"], {}), "pontos_categoria": pontos.get(v["categoria"], 0)}
+            for v in candidatos]
+
+
+# --- posição de reprodução (F5) ---
+
+FRACAO_ASSISTIDO = 0.9
+
+
+class VideoDesconhecido(LookupError):
+    """O vídeo não está em video_publico."""
+
+
+def salvar_posicao(repo, dados, usuario, video_id, segundos, agora):
+    """Guarda onde o usuário parou; a partir de 90 % da duração o vídeo conta como visto e a
+    posição é apagada (devolve ``None``)."""
+    video = dados.obter(VIDEO_PUBLICO, video_id)
+    if video is None:
+        raise VideoDesconhecido(video_id)
+    duracao = video["duracao_segundos"]
+    if not 0 <= segundos <= duracao:
+        raise ValueError(f"segundos deve estar entre 0 e {duracao}.")
+    if segundos >= FRACAO_ASSISTIDO * duracao:
+        repo.apagar_posicao(usuario, video_id)
+        return None
+    repo.salvar_posicao(usuario, video_id, segundos, agora)
+    return segundos, agora
+
+
 # --- consumidor de mensagens ---
 
-def ao_registrar_reproducao(sessao, mensagem):
+def ao_registrar_reproducao(sessao, mensagem, outbox=None):
     """ReproducaoRegistrada (Vídeos): soma à visualização do vídeo, como a rota do front."""
     c = mensagem.conteudo
     assistido_em = int(ler_instante(c["iniciada_em"]).timestamp() * 1000)
     registrar_visualizacao(RepositorioNaSessao(sessao), c["usuario_id"], c["video_id"],
-                           int(c["segundos_assistidos"]), assistido_em)
+                           int(c["segundos_assistidos"]), assistido_em, outbox)
 
 
 def ao_remover_usuario(sessao, mensagem):

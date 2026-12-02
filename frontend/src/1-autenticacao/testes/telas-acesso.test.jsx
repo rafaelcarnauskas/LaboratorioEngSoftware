@@ -300,11 +300,12 @@ describe('Tela_Cadastro', () => {
     })
   }
 
-  async function preencher(user, { name = 'Ana Souza', email = 'ana@email.com', senha = 'segredo123', confirmacao = senha } = {}) {
+  async function preencher(user, { name = 'Ana Souza', email = 'ana@email.com', senha = 'segredo123', confirmacao = senha, objetivo = 'aprender' } = {}) {
     if (name) await user.type(screen.getByLabelText('Name'), name)
     if (email) await user.type(screen.getByLabelText('Email'), email)
     if (senha) await user.type(screen.getByLabelText('Password'), senha)
     if (confirmacao) await user.type(screen.getByLabelText('Confirm password'), confirmacao)
+    if (objetivo) await user.selectOptions(screen.getByLabelText('What do you want from Choosen?'), objetivo)
   }
 
   function campos() {
@@ -385,6 +386,7 @@ describe('Tela_Cadastro', () => {
       name: 'Ana Souza',
       email: 'ana@email.com',
       password: 'segredo123',
+      objective: 'aprender',
     })
     expect(sessaoSalva()).toEqual({ token: 'tok-abc', expiresAt: FUTURO, user: criado })
     expect(screen.queryByTestId('cadastro-erro')).toBeNull()

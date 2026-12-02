@@ -32,6 +32,7 @@ pnpm-debug.log*
 *.md
 # Banco SQLite local do backend
 backend/*.db
+backend/midia/
 
 # Backend de autenticação: banco local e exceção para o README
 backend/choosen.db

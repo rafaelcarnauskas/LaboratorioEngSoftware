@@ -10,6 +10,8 @@ import useCommunities from '../2-comunidades/modelo/useCommunities'
 import useCommunityNiches from '../2-comunidades/modelo/useCommunityNiches'
 import useHistory from '../5-historico/modelo/useHistory'
 import useMyTime from '../5-historico/modelo/useMyTime'
+import { apiAtiva, enviarFilaDoLogado } from '../5-historico/servico'
+import FaixaConexao from './FaixaConexao'
 import Profile from '../1-autenticacao/telas/Profile'
 import History from '../5-historico/telas/History'
 import Login from '../1-autenticacao/telas/Login'
@@ -28,8 +30,9 @@ import {
 } from '../1-autenticacao/orquestrador'
 import { findCommunity, partitionCommunities } from '../2-comunidades/modelo/communities'
 import { participarNaComunidade } from '../2-comunidades/servico'
-import { hydrate } from '../3-videos/modelo/findsIndex'
+import { hydrate, limparMinhasAvaliacoes } from '../3-videos/modelo/findsIndex'
 import { carregarCatalogo } from './catalogo'
+import { armazem } from '../3-videos/modelo/downloads'
 import { recentlyWatched } from '../5-historico/modelo/usage'
 import { buildUrl, homeState, parseUrl } from './navigation'
 import './App.css'
@@ -137,8 +140,8 @@ function App() {
   useEffect(() => {
     recordViewRef.current = recordView
   })
-  const handleFindWatched = useCallback((findId, seconds) => {
-    recordViewRef.current(findId, seconds)
+  const handleFindWatched = useCallback((findId, seconds, opcoes) => {
+    recordViewRef.current(findId, seconds, undefined, opcoes)
   }, [])
 
   // Catálogo de vídeos e comunidades da API, carregado uma vez depois do login
@@ -151,7 +154,7 @@ function App() {
   useEffect(() => {
     if (!user || catalogo.status !== 'pendente') return undefined
     let ativo = true
-    carregarCatalogo()
+    carregarCatalogo({ aindaValido: () => ativo })
       .catch(() => null)
       .finally(() => {
         if (ativo) setCatalogo((atual) => ({ status: 'pronto', versao: atual.versao + 1 }))
@@ -160,6 +163,27 @@ function App() {
       ativo = false
     }
   }, [user, catalogo.status])
+
+  // Sair ou perder a sessão: o próximo usuário recarrega o catálogo com o próprio
+  // token (minhaAvaliacao é por usuário).
+  const geracaoRef = useRef(0)
+  const reiniciarCatalogo = useCallback(() => {
+    geracaoRef.current += 1
+    limparMinhasAvaliacoes()
+    setCatalogo((atual) => ({ status: 'pendente', versao: atual.versao + 1 }))
+  }, [])
+
+  // Depois de uma mudança na Gestão de vídeos: recarrega sem splash. Resposta que
+  // chega depois de logout/401 é descartada; falha mantém o catálogo atual.
+  const recarregarCatalogo = useCallback(() => {
+    const geracao = geracaoRef.current
+    const valido = () => geracaoRef.current === geracao
+    carregarCatalogo({ aindaValido: valido })
+      .then((resultado) => {
+        if (valido() && resultado.videos) setCatalogo((atual) => ({ ...atual, versao: atual.versao + 1 }))
+      })
+      .catch(() => {})
+  }, [])
 
   // Aderidas (mais recentes primeiro) e sugeridas (ordem do catálogo).
   const { joined, suggested } = useMemo(
@@ -192,6 +216,7 @@ function App() {
         setAuthStatus('autenticado')
       } else {
         // Sem token ou 401: a sessão já foi limpa; volta ao Login.
+        reiniciarCatalogo()
         setUser(null)
         setAuthStatus('anonimo')
         setAuthScreen('login')
@@ -202,7 +227,7 @@ function App() {
       setAuthFailure(mensagemDeErro(erro, MENSAGEM_ERRO_CONEXAO))
       setAuthStatus('falha')
     }
-  }, [])
+  }, [reiniciarCatalogo])
 
   // A confirmação roda uma única vez por carregamento, mesmo com o efeito
   // executado duas vezes pelo StrictMode (o ref sobrevive à remontagem simulada).
@@ -212,6 +237,7 @@ function App() {
     // Aviso global de sessão inválida: um 401 de Endpoint_Protegido leva ao
     // Login uma única vez (o próprio módulo garante o aviso único) (10.4, 12.11).
     const cancelarAviso = onSessionExpired(() => {
+      reiniciarCatalogo()
       setUser(null)
       setAuthStatus('anonimo')
       setAuthScreen('login')
@@ -224,7 +250,7 @@ function App() {
       montadoRef.current = false
       cancelarAviso()
     }
-  }, [confirmarSessao])
+  }, [confirmarSessao, reiniciarCatalogo])
 
   const tentarConfirmarDeNovo = () => {
     setAuthStatus('verificando')
@@ -245,6 +271,7 @@ function App() {
     window.history.replaceState(null, '', '/')
     setAuthScreen(tela)
     if (getToken() === null) {
+      reiniciarCatalogo()
       setUser(null)
       setAuthStatus('anonimo')
     }
@@ -254,6 +281,21 @@ function App() {
     setUser(perfil)
     setAuthStatus('autenticado')
   }
+
+  // Link direto (`?find=`) para vídeo que só existe no catálogo da API: na 1ª leitura da URL o
+  // catálogo ainda é o de exemplo e o `find` cai. Quando o catálogo chega, a URL de entrada é
+  // lida de novo (uma vez; a splash impede navegar antes disso).
+  const urlDeEntrada = useRef(getProfilePathFromUrl() || lerRedefinicaoDaUrl(window.location.search) !== null
+    ? null : window.location.search)
+  useEffect(() => {
+    if (catalogo.status !== 'pronto' || urlDeEntrada.current === null) return
+    const relido = parseUrl(urlDeEntrada.current)
+    urlDeEntrada.current = null
+    if (relido.screen === nav.screen && relido.communityId === nav.communityId && relido.findId === nav.findId) return
+    setNav(relido)
+    window.history.replaceState(null, '', buildUrl(relido))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogo.status])
 
   // A URL suja é trocada sem criar entrada nova no histórico.
   useEffect(() => {
@@ -265,6 +307,7 @@ function App() {
   // Profile e a query string é ignorada; fora dela, `parseUrl` decide a visão.
   useEffect(() => {
     const handlePopState = () => {
+      urlDeEntrada.current = null // navegação do usuário vence a releitura da URL de entrada
       const nextProfilePath = getProfilePathFromUrl()
       if (nextProfilePath) {
         setNav(homeState)
@@ -281,6 +324,7 @@ function App() {
   }, [])
 
   const navigate = (next) => {
+    urlDeEntrada.current = null
     window.history.pushState(null, '', buildUrl(next))
     setNav(next)
   }
@@ -315,7 +359,10 @@ function App() {
   // Promise e bloqueia o clique duplo). `logOut()` nunca rejeita e sempre
   // limpa `choosen.session`; depois disso o App abre a Tela_Login (9.1, 9.6).
   const handleSignOut = async () => {
+    // Os downloads de quem saiu não ficam no navegador (o próximo usuário não os vê nem herda o espaço).
+    await armazem.limparUsuario(getSession()?.user?.id).catch(() => {})
     await logOut()
+    reiniciarCatalogo()
     window.history.pushState(null, '', '/')
     setNav(homeState)
     setProfilePath('/profile')
@@ -404,6 +451,8 @@ function App() {
 
   if (nav.screen === 'finds') {
     return (
+      <>
+      <FaixaConexao aoVoltar={apiAtiva ? enviarFilaDoLogado : null} />
       <Finds
         category={nav.category ?? null}
         communityId={nav.communityId}
@@ -419,6 +468,7 @@ function App() {
         savedFindIds={savedFindIds}
         onToggleSave={toggleSave}
       />
+      </>
     )
   }
 
@@ -430,6 +480,7 @@ function App() {
       recent={recent}
       onOpenCommunity={openCommunity}
       onOpenFind={openFinds}
+      showForYou={apiAtiva}
     />
   )
 
@@ -458,7 +509,7 @@ function App() {
     switch (activeTab) {
       case 'Home': return renderHome()
       case 'History': return <History events={events} onClearHistory={clearHistory} onOpenFind={openFinds} onOpenCommunity={openCommunity} />
-      case 'Profile': return <Profile path={profilePath} onNavigate={navigateProfile} onSignOut={handleSignOut} events={events} clearHistory={clearHistory} myTime={myTime} />
+      case 'Profile': return <Profile path={profilePath} onNavigate={navigateProfile} onSignOut={handleSignOut} events={events} clearHistory={clearHistory} myTime={myTime} onCatalogoMudou={recarregarCatalogo} />
       case 'Search': return <SearchView videos={videoCatalog} lists={lists} onListsChange={updateLists} storageError={storageError} />
       case 'Community': return <CommunityView memberships={memberships} onJoin={handleJoinCommunity} onLeave={leaveCommunity} onOpenCommunity={(communityId) => openCommunity(communityId)} storageError={communityApiError || communityStorageError} />
       case 'Lists': return <ListsView lists={lists} onListsChange={updateLists} availableVideos={videoCatalog} storageError={storageError} />
@@ -468,6 +519,7 @@ function App() {
 
   return (
     <main className="home-page" aria-label="Aplicativo Choosen">
+      <FaixaConexao aoVoltar={apiAtiva ? enviarFilaDoLogado : null} />
       <aside className="sidebar" aria-label="Navegação principal"><div className="sidebar-brand">CHOOSEN</div><nav className="sidebar-nav">{navigationItems.map((item) => <button className={`sidebar-item${activeTab === item.id ? ' sidebar-item--active' : ''}`} key={item.id} type="button" onClick={() => handleNavigation(item.id)} aria-current={activeTab === item.id ? 'page' : undefined}><span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></button>)}</nav></aside>
       <section className="home-content" aria-label={`Conteúdo de ${tabLabel(activeTab)}`}>
         <header className="top-bar"><div className="top-bar-brand">CHOOSEN</div><button className="notification-button" type="button" aria-label="Notificações">♧</button></header>

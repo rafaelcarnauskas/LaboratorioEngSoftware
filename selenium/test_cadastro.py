@@ -6,7 +6,7 @@ from pathlib import Path
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
 # Garante que `apoio_sessao` (nesta mesma pasta) seja importável também quando o
 # arquivo é carregado por run_all.py ou por outro runner a partir de outra pasta.
@@ -49,7 +49,7 @@ class TestCadastro(unittest.TestCase):
         ).click()
         self.wait.until(EC.visibility_of_element_located((By.ID, "signup-name")))
 
-    def preencher(self, nome="", email="", senha="", confirmacao=""):
+    def preencher(self, nome="", email="", senha="", confirmacao="", objetivo=""):
         campos = {
             "signup-name": nome,
             "signup-email": email,
@@ -59,6 +59,8 @@ class TestCadastro(unittest.TestCase):
         for campo_id, valor in campos.items():
             if valor:
                 self.driver.find_element(By.ID, campo_id).send_keys(valor)
+        if objetivo:  # obrigatório na tela (F6)
+            Select(self.driver.find_element(By.ID, "signup-objective")).select_by_value(objetivo)
         self.driver.find_element(By.CSS_SELECTOR, '[data-testid="cadastro-criar"]').click()
 
     def erro_do_campo(self, campo_id):
@@ -77,7 +79,7 @@ class TestCadastro(unittest.TestCase):
         # E-mail novo a cada execução: o Backend guarda as contas, e um e-mail fixo
         # receberia "e-mail já cadastrado" (409) na segunda execução (Requisito 15.8).
         email = email_unico()
-        self.preencher("Ana Souza", email, "senhaforte1", "senhaforte1")
+        self.preencher("Ana Souza", email, "senhaforte1", "senhaforte1", "aprender")
         self.esperar_home("Ana")
 
         # Sai pelo Perfil e entra de novo com a conta recém-criada.
@@ -106,11 +108,12 @@ class TestCadastro(unittest.TestCase):
         self.assertEqual(
             self.erro_do_campo("signup-confirm-password"), "Please confirm your password."
         )
+        self.assertEqual(self.erro_do_campo("signup-objective"), "Choose what you want from Choosen.")
 
     def test_email_ja_cadastrado_e_senhas_invalidas(self):
         # O e-mail do usuário de demonstração já existe no Backend (semeadura);
         # senha curta; confirmação diferente.
-        self.preencher("Victor", EMAIL_DEMONSTRACAO, "curta", "diferente")
+        self.preencher("Victor", EMAIL_DEMONSTRACAO, "curta", "diferente", "entreter")
 
         self.assertEqual(
             self.erro_do_campo("signup-email"), "An account with this email already exists."

@@ -307,6 +307,90 @@
   text-transform: uppercase;
 }
 
+/* Avaliação 1–5 */
+
+.finds-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.finds-rating-stars {
+  display: inline-flex;
+}
+
+.finds-star {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.finds-star--on {
+  color: #f2b844;
+}
+
+.finds-star:focus-visible,
+.finds-rating-clear:focus-visible {
+  outline: 2px solid #f2b844;
+  outline-offset: 2px;
+}
+
+.finds-rating-summary {
+  opacity: 0.85;
+}
+
+.finds-rating-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.finds-rating-error {
+  flex-basis: 100%;
+  color: #ffb4a8;
+}
+
+.finds-rating-comment {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.finds-rating-comment label {
+  flex-basis: 100%;
+  opacity: 0.85;
+}
+
+.finds-rating-comment textarea {
+  flex: 1 1 160px;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}
+
+.finds-rating-share {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* Vazio fica fora do fluxo (sem a linha extra do gap), mas continua na árvore de acessibilidade. */
+.finds-rating-error:empty {
+  position: absolute;
+}
+
 /* Coluna de ações ao lado do vídeo */
 
 .finds-actions {
@@ -709,4 +793,71 @@
   border-radius: 50%;
   background: var(--finds-focus);
   box-shadow: 0 0 0 4px var(--finds-focus);
+}
+
+/* Player (F5): vídeo no quadro; a legenda sobe para não cobrir os controles nativos. */
+.finds-player,
+.finds-player-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.finds-player-video {
+  object-fit: contain;
+  background: #000000;
+}
+
+.finds-video--player .finds-video-overlay {
+  bottom: 48px;
+}
+
+.finds-player-qualidade {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 60%);
+  color: #ffffff;
+  font-size: 0.8rem;
+}
+
+.finds-player-retomar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 80%);
+  color: #ffffff;
+  text-align: center;
+}
+
+.finds-player-retomar p {
+  margin: 0;
+}
+
+.finds-player-download {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  gap: 4px;
+  max-width: 60%;
+  color: #ffffff;
+  font-size: 0.8rem;
+}
+
+.finds-player-download span {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(138 28 28 / 85%);
 }

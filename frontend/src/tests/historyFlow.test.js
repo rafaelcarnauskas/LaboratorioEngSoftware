@@ -61,6 +61,28 @@ describe('permanência atribuída', () => {
       { numRuns: RUNS },
     )
   })
+  it('o teto é a duração do vídeo quando válida; senão, 90 s', () => {
+    const duracaoArb = fc.oneof(fc.integer({ min: 1, max: 600 }), fc.constantFrom(undefined, null, NaN, 0, -5))
+    fc.assert(
+      fc.property(dwellArbitrary, duracaoArb, (dwellMs, duracao) => {
+        const seconds = attributedSeconds(dwellMs, duracao)
+        const teto = Number.isFinite(duracao) && duracao > 0 ? duracao : MAX_ATTRIBUTED_SECONDS
+        expect(seconds).toBeGreaterThanOrEqual(0)
+        expect(seconds).toBeLessThanOrEqual(teto)
+        if (Number.isFinite(dwellMs) && dwellMs >= MIN_DWELL_MS) {
+          expect(seconds).toBe(Math.min(Math.round(dwellMs / 1000), teto))
+        } else {
+          expect(seconds).toBe(0)
+        }
+      }),
+      { numRuns: RUNS },
+    )
+  })
+
+  it('um vídeo de 300 s com 300 s de foco registra 300 (chega a "assistido")', () => {
+    expect(attributedSeconds(300_000, 300)).toBe(300)
+    expect(attributedSeconds(300_000)).toBe(MAX_ATTRIBUTED_SECONDS)
+  })
 })
 
 describe('exibição do histórico', () => {

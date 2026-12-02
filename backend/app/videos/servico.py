@@ -6,21 +6,30 @@
   VideoAtualizado com os contadores, que a infraestrutura grava em ``video_publico``.
 - Uma reprodução grava ``reproducao`` e publica ReproducaoRegistrada, consumida
   pelo Histórico. Vídeos nunca chama o Histórico direto.
+- Avaliações (nota 1 a 5) ficam só aqui; média e total saem no ``Video``.
+- Gestão do catálogo (criar, editar, remover, importar, exportar) é do administrador;
+  a checagem de permissão fica na rota.
 """
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.relogio import agora_utc
-from app.infraestrutura.catalogo import USUARIO_PUBLICO
+from app.core.relogio import agora_utc, tempo_relativo
+from app.infraestrutura.catalogo import COMUNIDADE_PUBLICA, NICHO_PUBLICO, USUARIO_PUBLICO
 from app.infraestrutura.cliente import ClienteDadosCompartilhados
 from app.mensageria import (
     REPRODUCAO_REGISTRADA,
@@ -29,10 +38,12 @@ from app.mensageria import (
     VIDEO_REMOVIDO,
     Mensagem,
     instante_iso,
+    ler_instante,
 )
 from app.mensageria.outbox import Outbox
 
-from .modelo import Comentario, Curtida, Reproducao, Video, VideoTabela
+from . import midia
+from .modelo import Avaliacao, Comentario, Curtida, Reproducao, Video, VideoTabela
 
 logger = logging.getLogger("choosen.videos")
 
@@ -43,6 +54,10 @@ MAX_COMENTARIO = 500
 
 class VideoNotFoundError(LookupError):
     """O identificador não corresponde a um vídeo publicado do catálogo."""
+
+
+class VideoJaExisteError(ValueError):
+    """Já existe um vídeo (não removido) com o id pedido."""
 
 
 class InvalidWatchedSecondsError(ValueError):
@@ -56,16 +71,84 @@ class PlaybackReceipt:
     recorded_at: datetime
 
 
-def tempo_relativo(instante: datetime | None, agora: datetime) -> str:
-    """Texto de ``postedAt`` (``"1 hour ago"``), o mesmo formato do catálogo antigo."""
-    if instante is None:
-        return ""
-    segundos = max(int((agora - instante).total_seconds()), 0)
-    for unidade, tamanho in (("day", 86400), ("hour", 3600), ("minute", 60)):
-        quantidade = segundos // tamanho
-        if quantidade:
-            return f"{quantidade} {unidade}{'s' if quantidade > 1 else ''} ago"
-    return "just now"
+# Campos de importação/exportação (camelCase, como na API) → coluna de ``video``.
+CAMPOS_ARQUIVO = {
+    "id": "id",
+    "title": "titulo",
+    "caption": "legenda",
+    "category": "categoria",
+    "duration": "duracao_segundos",
+    "communityId": "comunidade_id",
+    "nicheId": "nicho_id",
+    "authorId": "autor_id",
+    "image": "thumbnail_url",
+    "mediaUrl": "midia_url",
+    "publishedAt": "publicado_em",
+}
+MAX_IMPORTACAO_BYTES = 2 * 1024 * 1024
+MAX_IMPORTACAO_REGISTROS = 1000
+_OBRIGATORIAS = {"titulo", "categoria", "duracao_segundos", "comunidade_id"}
+_ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+MAX_DURACAO = 86400
+
+
+def _texto(valor) -> str | None:
+    if valor is None:
+        return None
+    valor = str(valor).strip()
+    return valor or None
+
+
+# Planilhas executam células que começam com estes caracteres (CSV injection):
+# no CSV exportado o texto ganha um "'" na frente, que a importação do CSV retira.
+_INICIO_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _com_escape(valor):
+    # Também escapa "'=x" (vira "''=x"), senão a leitura tiraria a aspa que é do dado.
+    if isinstance(valor, str) and valor.lstrip("'").startswith(_INICIO_DE_FORMULA):
+        return f"'{valor}"
+    return valor
+
+
+def _sem_escape(valor):
+    if isinstance(valor, str) and valor.startswith("'") and valor[1:].lstrip("'").startswith(_INICIO_DE_FORMULA):
+        return valor[1:]
+    return valor
+
+
+def ler_arquivo(conteudo: bytes, formato: str | None = None) -> list[dict]:
+    """JSON (lista de objetos) ou CSV com cabeçalho; devolve uma lista de dicts."""
+    try:
+        texto = conteudo.decode("utf-8-sig")
+    except UnicodeDecodeError as erro:
+        raise ValueError("O arquivo precisa estar em UTF-8.") from erro
+    formato = (formato or ("json" if texto.lstrip()[:1] in "[{" else "csv")).lower()
+    if formato == "json":
+        try:
+            dados = json.loads(texto)
+        except json.JSONDecodeError as erro:
+            raise ValueError(f"JSON inválido: {erro.msg}.") from erro
+        except RecursionError:
+            raise ValueError("JSON inválido: aninhamento profundo demais.") from None
+        if isinstance(dados, dict):
+            dados = dados.get("videos")
+        if not isinstance(dados, list) or not all(isinstance(d, dict) for d in dados):
+            raise ValueError("O JSON deve ser uma lista de vídeos.")
+        return dados
+    if formato == "csv":
+        return [{k: _sem_escape(v) for k, v in linha.items()} for linha in csv.DictReader(io.StringIO(texto))]
+    raise ValueError("Formato deve ser json ou csv.")
+
+
+def escrever_arquivo(registros: list[dict], formato: str) -> str:
+    if formato == "json":
+        return json.dumps(registros, ensure_ascii=False, indent=2)
+    saida = io.StringIO()
+    escritor = csv.DictWriter(saida, fieldnames=list(CAMPOS_ARQUIVO), lineterminator="\n")
+    escritor.writeheader()
+    escritor.writerows({k: ("" if v is None else _com_escape(v)) for k, v in r.items()} for r in registros)
+    return saida.getvalue()
 
 
 def _contar(sessao: Session, modelo, video_id: str) -> int:
@@ -73,15 +156,18 @@ def _contar(sessao: Session, modelo, video_id: str) -> int:
 
 
 class VideoService:
-    def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados) -> None:
+    def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados,
+                 midia_dir: Path | None = None) -> None:
         self._fabrica = fabrica
         self._outbox = outbox
         self._dados = dados
+        self.midia_dir = midia_dir.resolve() if midia_dir else None
 
     # --- consulta --------------------------------------------------------------
 
     def list_videos(self, *, category: str | None = None, community_id: str | None = None,
-                    niche_ids: Sequence[str] = ()) -> list[Video]:
+                    niche_ids: Sequence[str] = (), usuario_id: str | None = None,
+                    ordenar: str | None = None, nota_minima: float | None = None) -> list[Video]:
         consulta = select(VideoTabela).where(VideoTabela.status == "publicado")
         if category is not None and category.strip():
             consulta = consulta.where(func.lower(VideoTabela.categoria) == category.strip().casefold())
@@ -92,14 +178,32 @@ class VideoService:
         consulta = consulta.order_by(VideoTabela.publicado_em.desc(), VideoTabela.id)
         with self._fabrica() as sessao:
             linhas = list(sessao.scalars(consulta))
-            return self._montar(sessao, linhas)
+            videos = self._montar(sessao, linhas, usuario_id)
+        if nota_minima is not None:
+            videos = [v for v in videos if v.media_avaliacao is not None and v.media_avaliacao >= nota_minima]
+        if ordenar == "avaliacao":
+            # sort estável: empate mantém a ordem por publicação
+            videos.sort(key=lambda v: (v.media_avaliacao is None, -(v.media_avaliacao or 0),
+                                       -v.total_avaliacoes))
+        return videos
 
-    def get_video(self, video_id: str) -> Video:
+    def get_video(self, video_id: str, usuario_id: str | None = None) -> Video:
         with self._fabrica() as sessao:
             linha = sessao.get(VideoTabela, video_id)
             if linha is None or linha.status != "publicado":
                 raise VideoNotFoundError(video_id)
-            return self._montar(sessao, [linha])[0]
+            return self._montar(sessao, [linha], usuario_id)[0]
+
+    def arquivo_midia(self, video_id: str, q: int) -> Path:
+        """Arquivo de um vídeo publicado; VideoNotFoundError se removido, rascunho ou sem arquivo."""
+        with self._fabrica() as sessao:
+            linha = sessao.get(VideoTabela, video_id)
+            if linha is None or linha.status != "publicado":
+                raise VideoNotFoundError(video_id)
+        caminho = midia.arquivo(self.midia_dir, video_id, q) if self.midia_dir else None
+        if caminho is None:
+            raise VideoNotFoundError(video_id)
+        return caminho
 
     def _autores(self, autor_ids: set[str]) -> dict[str, dict]:
         if not autor_ids:
@@ -111,8 +215,22 @@ class VideoService:
             return {}
         return {p["usuario_id"]: p for p in perfis}
 
-    def _montar(self, sessao: Session, linhas: list[VideoTabela]) -> list[Video]:
+    def _avaliacoes(self, sessao: Session, ids: list[str], usuario_id: str | None):
+        if not ids:
+            return {}, {}
+        resumo = {vid: (media, total) for vid, media, total in sessao.execute(
+            select(Avaliacao.video_id, func.avg(Avaliacao.nota), func.count())
+            .where(Avaliacao.video_id.in_(ids)).group_by(Avaliacao.video_id))}
+        minhas = {}
+        if usuario_id is not None:
+            minhas = {vid: (nota, comentario) for vid, nota, comentario in sessao.execute(
+                select(Avaliacao.video_id, Avaliacao.nota, Avaliacao.comentario)
+                .where(Avaliacao.video_id.in_(ids), Avaliacao.usuario_id == usuario_id))}
+        return resumo, minhas
+
+    def _montar(self, sessao: Session, linhas: list[VideoTabela], usuario_id: str | None = None) -> list[Video]:
         autores = self._autores({l.autor_id for l in linhas})
+        resumo, minhas = self._avaliacoes(sessao, [l.id for l in linhas], usuario_id)
         agora = agora_utc()
         videos = []
         for l in linhas:
@@ -124,6 +242,11 @@ class VideoService:
                 comment_count=_contar(sessao, Comentario, l.id),
                 posted_at=tempo_relativo(l.publicado_em, agora), duration=l.duracao_segundos,
                 media_url=l.midia_url,
+                media_avaliacao=round(float(resumo[l.id][0]), 2) if l.id in resumo else None,
+                total_avaliacoes=resumo.get(l.id, (None, 0))[1],
+                minha_avaliacao=minhas.get(l.id, (None, None))[0],
+                meu_comentario=minhas.get(l.id, (None, None))[1],
+                midias=tuple(midia.midias(self.midia_dir, l.id, l.duracao_segundos)) if self.midia_dir else (),
             ))
         return videos
 
@@ -131,6 +254,8 @@ class VideoService:
 
     def _conteudo(self, sessao: Session, linha: VideoTabela) -> dict:
         autor = self._autores({linha.autor_id}).get(linha.autor_id, {})
+        sessao.flush()  # a média já conta a avaliação desta transação
+        media, total = self._avaliacoes(sessao, [linha.id], None)[0].get(linha.id, (None, 0))
         return {
             "video_id": linha.id,
             "autor_id": linha.autor_id,
@@ -141,6 +266,9 @@ class VideoService:
             "categoria": linha.categoria,
             "duracao_segundos": linha.duracao_segundos,
             "thumbnail_url": linha.thumbnail_url,
+            "legenda": linha.legenda or "",
+            "media_avaliacao": round(float(media), 2) if media is not None else None,
+            "total_avaliacoes": total,
             "curtidas": _contar(sessao, Curtida, linha.id),
             "comentarios": _contar(sessao, Comentario, linha.id),
             "publicado_em": instante_iso(linha.publicado_em or agora_utc()),
@@ -150,10 +278,26 @@ class VideoService:
     def salvar_video(self, *, video_id: str, autor_id: str, comunidade_id: str, nicho_id: str | None,
                      titulo: str, legenda: str, categoria: str, duracao_segundos: int,
                      thumbnail_url: str | None, midia_url: str | None = None,
-                     publicado_em: datetime | None = None) -> None:
-        """Cria ou atualiza um vídeo já publicado; publica VideoPublicado/VideoAtualizado."""
+                     publicado_em: datetime | None = None, criar: bool = False) -> None:
+        """Cria ou atualiza um vídeo já publicado; publica VideoPublicado/VideoAtualizado.
+
+        ``criar=True`` (POST): a checagem de id e o INSERT ficam na mesma transação;
+        id publicado, ou inserido por outro pedido antes do flush, vira VideoJaExisteError.
+        """
+        try:
+            self._salvar(video_id, autor_id, comunidade_id, nicho_id, titulo, legenda, categoria,
+                         duracao_segundos, thumbnail_url, midia_url, publicado_em, criar)
+        except IntegrityError as erro:
+            if criar:
+                raise VideoJaExisteError(video_id) from erro
+            raise
+
+    def _salvar(self, video_id, autor_id, comunidade_id, nicho_id, titulo, legenda, categoria,
+                duracao_segundos, thumbnail_url, midia_url, publicado_em, criar) -> None:
         with self._fabrica.begin() as sessao:
             linha = sessao.get(VideoTabela, video_id)
+            if criar and linha is not None and linha.status != "removido":
+                raise VideoJaExisteError(video_id)
             novo = linha is None or linha.status != "publicado"
             if linha is None:
                 linha = VideoTabela(id=video_id)
@@ -192,7 +336,7 @@ class VideoService:
             if linha is not None:
                 sessao.flush()
                 self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
-        return self.get_video(video_id)
+        return self.get_video(video_id, usuario_id)
 
     def comentar(self, video_id: str, usuario_id: str, texto: str) -> Video:
         texto = (texto or "").strip()
@@ -204,7 +348,188 @@ class VideoService:
                                   criado_em=agora_utc()))
             sessao.flush()
             self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
+        return self.get_video(video_id, usuario_id)
+
+    # --- avaliação -------------------------------------------------------------------
+
+    def avaliar(self, video_id: str, usuario_id: str, nota: int, comentario: str | None = None) -> Video:
+        if isinstance(nota, bool) or not isinstance(nota, int) or not 1 <= nota <= 5:
+            raise ValueError("A nota deve ser um inteiro de 1 a 5.")
+        comentario = _texto(comentario)
+        if comentario is not None and len(comentario) > MAX_COMENTARIO:
+            raise ValueError(f"O comentário deve ter até {MAX_COMENTARIO} caracteres.")
+
+        def gravar() -> None:
+            with self._fabrica.begin() as sessao:
+                linha = self._publicado(sessao, video_id)
+                sessao.merge(Avaliacao(video_id=video_id, usuario_id=usuario_id, nota=nota,
+                                       comentario=comentario, avaliado_em=agora_utc()))
+                # A busca ordena por avaliação a partir de video_publico (F6).
+                self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
+
+        try:
+            gravar()
+        except IntegrityError:
+            gravar()  # PUT concorrente inseriu antes; agora o merge acha a linha e atualiza
+        return self.get_video(video_id, usuario_id)
+
+    def remover_avaliacao(self, video_id: str, usuario_id: str) -> Video:
+        with self._fabrica.begin() as sessao:
+            linha = self._publicado(sessao, video_id)
+            r = sessao.execute(delete(Avaliacao).where(Avaliacao.video_id == video_id,
+                                                       Avaliacao.usuario_id == usuario_id))
+            if r.rowcount:
+                self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
+        return self.get_video(video_id, usuario_id)
+
+    def minhas_avaliacoes(self, usuario_id: str) -> list[dict]:
+        """Histórico de avaliações do usuário, mais recente primeiro (só vídeos publicados)."""
+        with self._fabrica() as sessao:
+            linhas = sessao.execute(
+                select(Avaliacao, VideoTabela.titulo).join(VideoTabela, VideoTabela.id == Avaliacao.video_id)
+                .where(Avaliacao.usuario_id == usuario_id, VideoTabela.status == "publicado")
+                .order_by(Avaliacao.avaliado_em.desc(), Avaliacao.video_id))
+            return [{"video_id": a.video_id, "titulo": titulo, "nota": a.nota, "comentario": a.comentario,
+                     "avaliado_em": a.avaliado_em} for a, titulo in linhas]
+
+    # --- gestão do catálogo (administrador) ------------------------------------------
+
+    def _validar(self, dados: dict) -> dict:
+        """Normaliza os campos de um vídeo e confere as referências no banco compartilhado."""
+        d = {k: dados.get(k) for k in CAMPOS_ARQUIVO.values()}
+        d["id"] = _texto(d["id"])
+        if d["id"] is not None and not _ID_VALIDO.match(d["id"]):
+            raise ValueError("id deve ter até 80 letras, dígitos, '-' ou '_'.")
+        d["titulo"] = _texto(d["titulo"])
+        if d["titulo"] is None or len(d["titulo"]) > 120:
+            raise ValueError("title deve ter de 1 a 120 caracteres.")
+        d["legenda"] = _texto(d["legenda"]) or ""
+        d["categoria"] = _texto(d["categoria"])
+        if d["categoria"] is None or len(d["categoria"]) > 40:
+            raise ValueError("category deve ter de 1 a 40 caracteres.")
+        d["categoria"] = d["categoria"].casefold()
+        duracao = d["duracao_segundos"]
+        try:
+            if isinstance(duracao, bool) or (isinstance(duracao, float) and not duracao.is_integer()):
+                raise ValueError
+            d["duracao_segundos"] = int(duracao) if isinstance(duracao, (int, float)) else int(str(duracao).strip())
+        except (TypeError, ValueError):
+            raise ValueError("duration deve ser um inteiro em segundos.") from None
+        if not 1 <= d["duracao_segundos"] <= MAX_DURACAO:
+            raise ValueError(f"duration deve estar entre 1 e {MAX_DURACAO} segundos.")
+        for campo in ("comunidade_id", "nicho_id", "autor_id", "thumbnail_url", "midia_url"):
+            d[campo] = _texto(d[campo])
+        if d["comunidade_id"] is None or self._dados.obter(COMUNIDADE_PUBLICA, d["comunidade_id"]) is None:
+            raise ValueError("communityId não corresponde a uma comunidade.")
+        if d["nicho_id"] is not None:
+            nicho = self._dados.obter(NICHO_PUBLICO, d["nicho_id"])
+            if nicho is None or nicho["comunidade_id"] != d["comunidade_id"]:
+                raise ValueError("nicheId não pertence à comunidade.")
+        if d["autor_id"] is None or self._dados.obter(USUARIO_PUBLICO, d["autor_id"]) is None:
+            raise ValueError("authorId não corresponde a um usuário.")
+        publicado = d["publicado_em"]
+        if isinstance(publicado, str):
+            publicado = _texto(publicado)
+            try:
+                publicado = ler_instante(publicado) if publicado else None
+            except ValueError:
+                raise ValueError("publishedAt deve estar em ISO-8601.") from None
+            if publicado is not None and publicado.tzinfo is None:
+                raise ValueError("publishedAt deve ter fuso horário.")
+        elif publicado is not None and not isinstance(publicado, datetime):
+            raise ValueError("publishedAt deve estar em ISO-8601.")
+        d["publicado_em"] = publicado
+        return d
+
+    def _existe(self, video_id: str) -> VideoTabela | None:
+        with self._fabrica() as sessao:
+            linha = sessao.get(VideoTabela, video_id)
+            if linha is not None:
+                sessao.expunge(linha)
+            return linha
+
+    def _gravar(self, d: dict, criar: bool = False) -> None:
+        self.salvar_video(criar=criar, video_id=d["id"], autor_id=d["autor_id"], comunidade_id=d["comunidade_id"],
+                          nicho_id=d["nicho_id"], titulo=d["titulo"], legenda=d["legenda"],
+                          categoria=d["categoria"], duracao_segundos=d["duracao_segundos"],
+                          thumbnail_url=d["thumbnail_url"], midia_url=d["midia_url"],
+                          publicado_em=d["publicado_em"])
+
+    def criar_video(self, dados: dict, autor_padrao: str) -> Video:
+        # Restaurar um removido mantém o autor antigo (como no import).
+        video_id = _texto(dados.get("id"))
+        atual = self._existe(video_id) if video_id else None
+        anterior = atual.autor_id if atual is not None and atual.status == "removido" else None
+        d = self._validar({**dados, "autor_id": dados.get("autor_id") or anterior or autor_padrao})
+        if d["id"] is None:
+            d["id"] = uuid4().hex
+        self._gravar(d, criar=True)
+        return self.get_video(d["id"])
+
+    def atualizar_video(self, video_id: str, parcial: dict) -> Video:
+        atual = self._existe(video_id)
+        if atual is None or atual.status == "removido":
+            raise VideoNotFoundError(video_id)
+        base = {coluna: getattr(atual, coluna) for coluna in CAMPOS_ARQUIVO.values()}
+        d = self._validar({**base, **parcial, "id": video_id})
+        self._gravar(d)
         return self.get_video(video_id)
+
+    def remover_video(self, video_id: str) -> None:
+        """Remoção lógica: ``status=removido`` e VideoRemovido (sai de ``video_publico``)."""
+        with self._fabrica.begin() as sessao:
+            linha = sessao.get(VideoTabela, video_id)
+            if linha is None or linha.status == "removido":
+                raise VideoNotFoundError(video_id)
+            linha.status = "removido"
+            self._outbox.registrar(sessao, VIDEO_REMOVIDO, video_id, {"video_id": video_id})
+
+    def exportar(self) -> list[dict]:
+        """Os vídeos publicados, com os campos de :data:`CAMPOS_ARQUIVO`."""
+        with self._fabrica() as sessao:
+            linhas = sessao.scalars(select(VideoTabela).where(VideoTabela.status == "publicado")
+                                    .order_by(VideoTabela.publicado_em.desc(), VideoTabela.id))
+            registros = []
+            for l in linhas:
+                r = {campo: getattr(l, coluna) for campo, coluna in CAMPOS_ARQUIVO.items()}
+                r["publishedAt"] = instante_iso(l.publicado_em) if l.publicado_em else None
+                registros.append(r)
+            return registros
+
+    def importar(self, registros: list[dict], autor_padrao: str) -> dict:
+        """Cria ou atualiza cada registro (pelo ``id``); um erro não impede os outros."""
+        relatorio = {"criados": 0, "atualizados": 0, "restaurados": 0, "erros": []}
+        for numero, registro in enumerate(registros, start=1):
+            # Só as colunas presentes e preenchidas mudam (célula vazia do CSV = manter);
+            # null de JSON limpa um campo opcional, mas não um obrigatório.
+            presentes = {coluna: valor for campo, coluna in CAMPOS_ARQUIVO.items()
+                         if campo in registro and not (isinstance(valor := registro[campo], str) and not valor.strip())
+                         and not (valor is None and coluna in _OBRIGATORIAS)}
+            try:
+                video_id = _texto(presentes.get("id"))
+                atual = self._existe(video_id) if video_id else None
+                if atual is None:
+                    dados = {**presentes, "autor_id": _texto(presentes.get("autor_id")) or autor_padrao}
+                else:  # existente (publicado ou removido): mescla como no PATCH, mantém o autor
+                    base = {coluna: getattr(atual, coluna) for coluna in CAMPOS_ARQUIVO.values()}
+                    dados = {**base, **{k: v for k, v in presentes.items() if not (k == "autor_id" and v is None)}}
+                d = self._validar(dados)
+                d["id"] = d["id"] or uuid4().hex
+                self._gravar(d)
+            # Cada gravação tem a própria transação: o erro desfaz só esta linha.
+            except (ValueError, TypeError, SQLAlchemyError) as erro:
+                if isinstance(erro, IntegrityError):
+                    mensagem = "id criado por outra operação; tente de novo"
+                elif isinstance(erro, ValueError):
+                    mensagem = str(erro)
+                else:
+                    logger.exception("Falha ao importar o registro %s", numero)
+                    mensagem = "não foi possível gravar este registro"
+                relatorio["erros"].append({"linha": numero, "id": _texto(registro.get("id")), "mensagem": mensagem})
+                continue
+            chave = "criados" if atual is None else "restaurados" if atual.status == "removido" else "atualizados"
+            relatorio[chave] += 1
+        return relatorio
 
     def registrar_reproducao(self, *, usuario_id: str, video_id: str, segundos: int) -> PlaybackReceipt:
         agora = agora_utc()
@@ -231,6 +556,7 @@ class VideoService:
         afetados |= set(sessao.scalars(select(Comentario.video_id).where(Comentario.usuario_id == usuario_id)))
         sessao.execute(delete(Curtida).where(Curtida.usuario_id == usuario_id))
         sessao.execute(delete(Comentario).where(Comentario.usuario_id == usuario_id))
+        sessao.execute(delete(Avaliacao).where(Avaliacao.usuario_id == usuario_id))
         sessao.execute(delete(Reproducao).where(Reproducao.usuario_id == usuario_id))
         do_autor = sessao.scalars(select(VideoTabela).where(VideoTabela.autor_id == usuario_id,
                                                             VideoTabela.status != "removido")).all()

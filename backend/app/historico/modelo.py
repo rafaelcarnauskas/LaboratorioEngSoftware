@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, Integer, String, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.db.base import UUID, DataHoraTZ
@@ -31,6 +32,7 @@ class Visualizacao:
 class PreferenciaTempo:
     limite_diario: int = 60
     lembretes: dict = field(default_factory=lambda: {"bedtime": True, "screenTime": True, "weekly": False})
+    salva: bool = False  # False = padrão (o usuário nunca salvou)
 
 
 class BaseHistorico(DeclarativeBase):
@@ -56,8 +58,19 @@ class PreferenciaTabela(BaseHistorico):
     resumo_semanal: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
+class PosicaoTabela(BaseHistorico):
+    """Onde o usuário parou em cada vídeo (F5, "continuar de mm:ss")."""
+
+    __tablename__ = "posicao"
+
+    usuario_id: Mapped[str] = mapped_column(UUID, primary_key=True)  # ref. lógica usuario_publico
+    video_id: Mapped[str] = mapped_column(String(80), primary_key=True)  # ref. lógica video_publico
+    segundos: Mapped[int] = mapped_column(Integer, nullable=False)
+    atualizado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
+
+
 class MensagemEnviada(MensagemEnviadaMixin, BaseHistorico):
-    """Histórico não publica mensagens; a tabela existe em todo banco próprio."""
+    """Publica VisualizacaoRegistrada (consumida pela Cobrança)."""
 
 
 class MensagemRecebida(MensagemRecebidaMixin, BaseHistorico):
@@ -90,6 +103,7 @@ def _salvar_visualizacoes(s: Session, usuario, visualizacoes):
 
 def _limpar(s: Session, usuario):
     s.execute(delete(VisualizacaoTabela).where(VisualizacaoTabela.usuario_id == usuario))
+    s.execute(delete(PosicaoTabela).where(PosicaoTabela.usuario_id == usuario))
 
 
 def _preferencia(s: Session, usuario):
@@ -98,7 +112,7 @@ def _preferencia(s: Session, usuario):
         return PreferenciaTempo()
     return PreferenciaTempo(p.limite_diario_minutos, {"bedtime": p.lembrete_dormir,
                                                       "screenTime": p.lembrete_tempo_tela,
-                                                      "weekly": p.resumo_semanal})
+                                                      "weekly": p.resumo_semanal}, salva=True)
 
 
 def _salvar_preferencia(s: Session, usuario, preferencia):
@@ -139,12 +153,35 @@ class RepositorioSQL:
         with self._sessao.begin() as s:
             _salvar_preferencia(s, usuario, preferencia)
 
+    def posicao(self, usuario, video_id):
+        with self._sessao() as s:
+            linha = s.get(PosicaoTabela, (usuario, video_id))
+            return None if linha is None else (linha.segundos, linha.atualizado_em)
+
+    def salvar_posicao(self, usuario, video_id, segundos, agora):
+        # Dois primeiros PUT simultâneos podem inserir a mesma PK: repete uma vez (última escrita vence).
+        for tentativa in (1, 2):
+            try:
+                with self._sessao.begin() as s:
+                    s.merge(PosicaoTabela(usuario_id=usuario, video_id=video_id, segundos=segundos,
+                                          atualizado_em=agora))
+                return
+            except IntegrityError:
+                if tentativa == 2:
+                    raise
+
+    def apagar_posicao(self, usuario, video_id):
+        with self._sessao.begin() as s:
+            s.execute(delete(PosicaoTabela).where(PosicaoTabela.usuario_id == usuario,
+                                                  PosicaoTabela.video_id == video_id))
+
 
 class RepositorioNaSessao:
     """Mesmo contrato, dentro de uma transação já aberta (usado pelo consumidor de mensagens)."""
 
     def __init__(self, sessao: Session):
         self._s = sessao
+        self.sessao = sessao  # para o outbox gravar na mesma transação
 
     def visualizacoes(self, usuario):
         return _visualizacoes(self._s, usuario)

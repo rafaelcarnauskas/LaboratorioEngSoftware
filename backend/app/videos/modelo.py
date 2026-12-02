@@ -1,7 +1,7 @@
 """Banco próprio ``choosen_videos`` (seção 4.3 do modelo de dados).
 
-Catálogo completo (``video``), interações (``curtida``, ``comentario``) e
-reproduções (``reproducao``), mais ``mensagem_enviada`` e ``mensagem_recebida``.
+Catálogo completo (``video``), interações (``curtida``, ``comentario``,
+``avaliacao``) e reproduções (``reproducao``), mais ``mensagem_enviada`` e ``mensagem_recebida``.
 ``autor_id``, ``comunidade_id``, ``nicho_id`` e ``usuario_id`` são referências
 lógicas ao banco compartilhado (sem FK). O esquema vem de ``alembic_videos/``.
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.db.base import UUID, DataHoraTZ
@@ -65,6 +65,20 @@ class Comentario(BaseVideos):
     criado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
 
 
+class Avaliacao(BaseVideos):
+    """Uma nota (1 a 5) por usuário e vídeo; avaliar de novo substitui."""
+
+    __tablename__ = "avaliacao"
+    __table_args__ = (CheckConstraint("nota BETWEEN 1 AND 5", name="ck_avaliacao_nota"),)
+
+    video_id: Mapped[str] = mapped_column(String(80), ForeignKey("video.id", ondelete="CASCADE"),
+                                          primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(UUID, primary_key=True, index=True)  # ref. lógica
+    nota: Mapped[int] = mapped_column(Integer, nullable=False)
+    comentario: Mapped[str | None] = mapped_column(Text, nullable=True)
+    avaliado_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
+
+
 class Reproducao(BaseVideos):
     __tablename__ = "reproducao"
 
@@ -100,3 +114,8 @@ class Video:
     posted_at: str
     duration: int
     media_url: str | None = None
+    media_avaliacao: float | None = None
+    total_avaliacoes: int = 0
+    minha_avaliacao: int | None = None
+    meu_comentario: str | None = None
+    midias: tuple = ()  # F5: ({q, url, kbps}, ...) com arquivo no disco

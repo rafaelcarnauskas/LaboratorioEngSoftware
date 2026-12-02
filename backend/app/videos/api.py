@@ -6,23 +6,39 @@ Example: ``app.include_router(create_router(videos, playback, obter_usuario_atua
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
+from app.mensageria import instante_iso
+
+from .midia import QUALIDADES
 from .modelo import Video
 from .servico import (
+    MAX_IMPORTACAO_BYTES,
+    MAX_IMPORTACAO_REGISTROS,
     InvalidWatchedSecondsError,
     PlaybackService,
+    VideoJaExisteError,
     VideoNotFoundError,
     VideoService,
+    escrever_arquivo,
+    ler_arquivo,
 )
 
 
 def _to_camel(name: str) -> str:
     first, *rest = name.split("_")
     return first + "".join(part.capitalize() for part in rest)
+
+
+class MidiaResponse(BaseModel):
+    q: int
+    url: str
+    kbps: int
 
 
 class VideoResponse(BaseModel):
@@ -46,6 +62,84 @@ class VideoResponse(BaseModel):
     posted_at: str
     duration: int
     media_url: str | None
+    media_avaliacao: float | None
+    total_avaliacoes: int
+    minha_avaliacao: int | None
+    meu_comentario: str | None
+    midias: list[MidiaResponse] = []  # F5; com arquivo, tem precedência sobre media_url
+
+
+class _Camel(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+
+class AvaliacaoRequest(_Camel):
+    nota: int = Field(ge=1, le=5)
+    comentario: str | None = Field(default=None, max_length=500)
+
+
+class MinhaAvaliacaoResponse(_Camel):
+    video_id: str
+    titulo: str
+    nota: int
+    comentario: str | None
+    avaliado_em: str
+
+
+class VideoCriacao(_Camel):
+    id: str | None = Field(default=None, max_length=80)
+    title: str = Field(min_length=1, max_length=120)
+    caption: str | None = None
+    category: str = Field(min_length=1, max_length=40)
+    duration: int = Field(ge=1)
+    community_id: str
+    niche_id: str | None = None
+    author_id: str | None = None
+    image: str | None = None
+    media_url: str | None = None
+
+
+class VideoEdicao(_Camel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    caption: str | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=40)
+    duration: int | None = Field(default=None, ge=1)
+    community_id: str | None = None
+    niche_id: str | None = None
+    author_id: str | None = None
+    image: str | None = None
+    media_url: str | None = None
+
+
+# Campo do corpo → coluna de ``video``.
+_COLUNAS = {"id": "id", "title": "titulo", "caption": "legenda", "category": "categoria",
+            "duration": "duracao_segundos", "community_id": "comunidade_id", "niche_id": "nicho_id",
+            "author_id": "autor_id", "image": "thumbnail_url", "media_url": "midia_url"}
+
+
+_OBRIGATORIOS = {"title", "category", "duration", "community_id"}
+
+
+def _para_colunas(corpo: BaseModel, parcial: bool = False) -> dict:
+    # No PATCH, null em campo obrigatório = manter o valor atual; nos opcionais, limpar.
+    return {_COLUNAS[k]: v for k, v in corpo.model_dump(exclude_unset=parcial).items()
+            if not (parcial and v is None and k in _OBRIGATORIOS)}
+
+
+_MENSAGEM_413 = f"O arquivo passa de {MAX_IMPORTACAO_BYTES // (1024 * 1024)} MB."
+
+
+class ErroImportacao(BaseModel):
+    linha: int
+    id: str | None
+    mensagem: str
+
+
+class RelatorioImportacao(BaseModel):
+    criados: int
+    atualizados: int
+    restaurados: int
+    erros: list[ErroImportacao]
 
 
 class PlaybackRequest(BaseModel):
@@ -89,10 +183,25 @@ def _user_id(user: Any) -> str:
     return str(value)
 
 
+def _sem_usuario() -> None:
+    return None
+
+
+def _user_id_opcional(user: Any) -> str | None:
+    return None if user is None else _user_id(user)
+
+
+def _e_admin(user: Any) -> bool:
+    if isinstance(user, dict):
+        return bool(user.get("is_system_admin", user.get("isSystemAdmin")))
+    return bool(getattr(user, "is_system_admin", False))
+
+
 def create_router(
     videos: VideoService,
     playback: PlaybackService,
     current_user_dependency: Callable[..., Any] = _authenticated_user_from_request,
+    optional_user_dependency: Callable[..., Any] = _sem_usuario,
 ) -> APIRouter:
     """Build the video API with services supplied by the application layer.
 
@@ -102,6 +211,19 @@ def create_router(
     """
     router = APIRouter(prefix="/api/v1/videos", tags=["Vídeos"])
 
+    def admin(user: Any = Depends(current_user_dependency)) -> Any:
+        if not _e_admin(user):
+            raise HTTPException(status_code=403, detail="Apenas administradores podem gerenciar vídeos.")
+        return user
+
+    def _interagir(funcao, *args) -> Video:
+        try:
+            return funcao(*args)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     @router.get("", response_model=list[VideoResponse], name="listar_videos")
     def list_videos(
         category: str | None = Query(default=None),
@@ -110,6 +232,9 @@ def create_router(
         comunidade_id: str | None = Query(default=None),
         niches: list[str] = Query(default=[]),
         nichos: list[str] = Query(default=[]),
+        ordenar: Literal["recentes", "avaliacao"] | None = Query(default=None),
+        nota_minima: float | None = Query(default=None, alias="notaMinima", ge=1, le=5),
+        user: Any = Depends(optional_user_dependency),
     ) -> list[Video]:
         selected_category = categoria or category
         selected_community = comunidade_id or community_id
@@ -118,14 +243,104 @@ def create_router(
             category=selected_category,
             community_id=selected_community,
             niche_ids=selected_niches,
+            usuario_id=_user_id_opcional(user),
+            ordenar=ordenar,
+            nota_minima=nota_minima,
         )
 
-    @router.get("/{video_id}", response_model=VideoResponse, name="obter_video")
-    def get_video(video_id: str) -> Video:
+    # Rotas fixas antes de /{video_id}.
+    @router.get("/avaliacoes/minhas", response_model=list[MinhaAvaliacaoResponse],
+                name="minhas_avaliacoes")
+    def my_ratings(user: Any = Depends(current_user_dependency)) -> list[MinhaAvaliacaoResponse]:
+        return [MinhaAvaliacaoResponse(**{**a, "avaliado_em": instante_iso(a["avaliado_em"])})
+                for a in videos.minhas_avaliacoes(_user_id(user))]
+
+    @router.get("/exportar", name="exportar_videos")
+    def export(formato: Literal["json", "csv"] = Query(default="json"), _admin: Any = Depends(admin)) -> Response:
+        tipo = "application/json" if formato == "json" else "text/csv; charset=utf-8"
+        return Response(escrever_arquivo(videos.exportar(), formato), media_type=tipo,
+                        headers={"Content-Disposition": f'attachment; filename="videos.{formato}"'})
+
+    @router.post("/importar", response_model=RelatorioImportacao, name="importar_videos")
+    async def import_(request: Request, formato: Literal["json", "csv"] | None = Query(default=None),
+                      user: Any = Depends(admin)) -> dict:
+        # Teto de tamanho: Content-Length só recusa cedo; o corpo é lido em blocos
+        # até o teto (o cabeçalho pode faltar ou mentir) e só então é interpretado.
+        declarado = request.headers.get("content-length", "")
+        if declarado.isdigit() and int(declarado) > MAX_IMPORTACAO_BYTES:
+            raise HTTPException(status_code=413, detail=_MENSAGEM_413)
+        lido = bytearray()
+        async for bloco in request.stream():
+            lido += bloco
+            if len(lido) > MAX_IMPORTACAO_BYTES:
+                raise HTTPException(status_code=413, detail=_MENSAGEM_413)
+        corpo = bytes(lido)
+
+        async def _reler() -> dict:
+            return {"type": "http.request", "body": corpo, "more_body": False}
+
+        # Aceita multipart (campo de arquivo qualquer) ou o arquivo cru no corpo.
+        if request.headers.get("content-type", "").startswith("multipart/form-data"):
+            formulario = await Request(request.scope, _reler).form()
+            arquivo = next((v for v in formulario.values() if hasattr(v, "read")), None)
+            if arquivo is None:
+                raise HTTPException(status_code=422, detail="Envie um arquivo JSON ou CSV.")
+            conteudo = await arquivo.read()
+            nome = (arquivo.filename or "").lower()
+            formato = formato or ("csv" if nome.endswith(".csv") else "json" if nome.endswith(".json") else None)
+        else:
+            conteudo = corpo
+            tipo = request.headers.get("content-type", "")
+            formato = formato or ("csv" if "csv" in tipo else "json" if "json" in tipo else None)
         try:
-            return videos.get_video(video_id)
+            registros = ler_arquivo(conteudo, formato)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        if len(registros) > MAX_IMPORTACAO_REGISTROS:
+            raise HTTPException(status_code=422, detail=(
+                f"O arquivo tem {len(registros)} registros; o máximo é {MAX_IMPORTACAO_REGISTROS}."))
+        return await run_in_threadpool(videos.importar, registros, _user_id(user))
+
+    @router.post("", response_model=VideoResponse, status_code=201, name="criar_video")
+    def create(payload: VideoCriacao, user: Any = Depends(admin)) -> Video:
+        try:
+            return videos.criar_video(_para_colunas(payload), _user_id(user))
+        except VideoJaExisteError as error:
+            raise HTTPException(status_code=409, detail="Já existe um vídeo com esse id.") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @router.get("/{video_id}", response_model=VideoResponse, name="obter_video")
+    def get_video(video_id: str, user: Any = Depends(optional_user_dependency)) -> Video:
+        try:
+            return videos.get_video(video_id, _user_id_opcional(user))
         except VideoNotFoundError as error:
             raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
+
+    @router.get("/{video_id}/midia", name="midia_video")
+    def media(video_id: str, q: int = Query(default=360), download: bool = False) -> FileResponse:
+        # Pública como GET /videos (o <video src> não manda Bearer); só vídeo publicado.
+        if q not in QUALIDADES:
+            raise HTTPException(status_code=422, detail=f"q deve ser {' ou '.join(map(str, QUALIDADES))}.")
+        try:
+            caminho = videos.arquivo_midia(video_id, q)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Mídia não encontrada.") from error
+        if download:
+            return FileResponse(caminho, media_type="video/mp4", filename=f"{video_id}-{q}p.mp4")
+        return FileResponse(caminho, media_type="video/mp4")
+
+    @router.patch("/{video_id}", response_model=VideoResponse, name="editar_video")
+    def update(video_id: str, payload: VideoEdicao, _admin: Any = Depends(admin)) -> Video:
+        return _interagir(videos.atualizar_video, video_id, _para_colunas(payload, parcial=True))
+
+    @router.delete("/{video_id}", status_code=204, name="remover_video")
+    def remove(video_id: str, _admin: Any = Depends(admin)) -> Response:
+        try:
+            videos.remover_video(video_id)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
+        return Response(status_code=204)
 
     @router.post(
         "/{video_id}/reproductions",
@@ -156,13 +371,13 @@ def create_router(
             recorded_at=receipt.recorded_at.isoformat(),
         )
 
-    def _interagir(funcao, *args) -> Video:
-        try:
-            return funcao(*args)
-        except VideoNotFoundError as error:
-            raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+    @router.put("/{video_id}/avaliacao", response_model=VideoResponse, name="avaliar_video")
+    def rate(video_id: str, payload: AvaliacaoRequest, user: Any = Depends(current_user_dependency)) -> Video:
+        return _interagir(videos.avaliar, video_id, _user_id(user), payload.nota, payload.comentario)
+
+    @router.delete("/{video_id}/avaliacao", response_model=VideoResponse, name="remover_avaliacao")
+    def unrate(video_id: str, user: Any = Depends(current_user_dependency)) -> Video:
+        return _interagir(videos.remover_avaliacao, video_id, _user_id(user))
 
     @router.put("/{video_id}/curtida", response_model=VideoResponse, name="curtir_video")
     def like(video_id: str, user: Any = Depends(current_user_dependency)) -> Video:

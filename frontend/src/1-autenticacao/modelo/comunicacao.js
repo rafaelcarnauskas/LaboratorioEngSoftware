@@ -255,10 +255,11 @@ export async function login(email, password) {
   return gravarRespostaSessao(dados)
 }
 
-// `POST /auth/cadastro`. Só nome, e-mail e senha; grava a sessão antes de
-// resolver com o Perfil_Publico (4.6).
-export async function cadastrar({ name, email, password }) {
-  const dados = await requisitar('POST', '/auth/cadastro', { corpo: { name, email, password } })
+// `POST /auth/cadastro`. Nome, e-mail, senha e o objetivo (F6, opcional na API); grava a
+// sessão antes de resolver com o Perfil_Publico (4.6).
+export async function cadastrar({ name, email, password, objective }) {
+  const corpo = objective === undefined ? { name, email, password } : { name, email, password, objective }
+  const dados = await requisitar('POST', '/auth/cadastro', { corpo })
   return gravarRespostaSessao(dados)
 }
 
@@ -305,11 +306,12 @@ export async function obterPerfil() {
   return requisitar('GET', '/usuarios/me', { autenticado: true })
 }
 
-// `PATCH /usuarios/me` com os quatro campos editáveis. Resolve com o Perfil_Publico gravado.
-export async function atualizarPerfil({ name, username, description, photo }) {
+// `PATCH /usuarios/me` com os quatro campos editáveis; `objective` só vai quando definido
+// (ausente = o Backend mantém). Resolve com o Perfil_Publico gravado.
+export async function atualizarPerfil({ name, username, description, photo, objective }) {
   return requisitar('PATCH', '/usuarios/me', {
     autenticado: true,
-    corpo: { name, username, description, photo },
+    corpo: objective === undefined ? { name, username, description, photo } : { name, username, description, photo, objective },
   })
 }
 

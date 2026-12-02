@@ -101,9 +101,9 @@ export { logIn as entrar }
  * resolve `null` em 422 (12.4). Rejeita com `ErroConflito` em 409 (e-mail já em
  * uso) e com `ErroConexao`/`ErroServidor`. Em qualquer falha nada é salvo (4.9).
  */
-export async function signUp({ name, email, password }) {
+export async function signUp({ name, email, password, objective }) {
   try {
-    return await cadastrar({ name, email, password })
+    return await cadastrar({ name, email, password, objective })
   } catch (erro) {
     if (erro instanceof ErroValidacao) return null
     throw erro
@@ -215,8 +215,9 @@ export async function loadProfile() {
  * Rejeita com `ErroValidacao` (422, `fields` por campo), `ErroConflito`
  * (`username_em_uso`), `ErroSessaoInvalida` ou conexão/servidor.
  */
-export async function atualizarPerfil({ name, username, description, photo }) {
-  const perfil = await atualizarPerfilNoBackend({ name, username, description, photo })
+export async function atualizarPerfil({ name, username, description, photo, objective }) {
+  // `objective` (F6) só vai quando a tela o manda (mudou); ausente, o Backend mantém.
+  const perfil = await atualizarPerfilNoBackend({ name, username, description, photo, objective })
   updateSessionUser(perfil)
   return perfil
 }

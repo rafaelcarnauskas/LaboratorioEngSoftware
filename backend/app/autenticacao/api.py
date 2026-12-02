@@ -16,7 +16,7 @@ pelos nomes em Python.
 """
 
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -63,6 +63,10 @@ def _serializar_utc(valor: datetime) -> str:
 InstanteUTC = Annotated[datetime, PlainSerializer(_serializar_utc, return_type=str)]
 
 
+# Objetivo do usuário na plataforma (F6). Valores e textos ?? verify com o grupo.
+Objetivo = Literal["aprender", "entreter", "foco"]
+
+
 class _SchemaBase(BaseModel):
     """Configuração comum: aliases camelCase e aceitação dos nomes em Python."""
 
@@ -95,6 +99,7 @@ class PerfilPublico(_SchemaBase):
     photo: str
     is_community_admin: bool
     is_system_admin: bool
+    objective: str | None = None  # só no próprio perfil (/usuarios/me, login, cadastro)
     created_at: InstanteUTC
     updated_at: InstanteUTC
 
@@ -132,6 +137,7 @@ class PedidoCadastro(_SchemaBase):
     email: str
     name: str
     password: str
+    objective: Objetivo | None = None  # obrigatório só na tela; na API, nulo = não informado
 
 
 class PedidoRedefinicao(_SchemaBase):
@@ -167,6 +173,7 @@ class DadosPerfil(_SchemaBase):
     username: str
     description: str | None
     photo: str | None
+    objective: Objetivo | None = None  # ausente = mantém; presente (inclusive null) = troca
 
 
 class PedidoTrocaSenha(_SchemaBase):
@@ -259,6 +266,19 @@ def obter_usuario_atual(
     return perfil
 
 
+def obter_usuario_opcional(
+    credenciais: Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bearer)],
+    db: Annotated[Session, Depends(obter_db)],
+    agora: Annotated[datetime, Depends(obter_relogio)],
+) -> PerfilPublico | None:
+    """Como `obter_usuario_atual`, mas para rotas públicas: sem Sessao_Valida devolve `None`."""
+    try:
+        sessao = obter_sessao_atual(credenciais, db, agora)
+    except ErroDominio:
+        return None
+    return buscar_por_id(db, sessao.usuario_id)
+
+
 # ---------------------------------------------------------------------------
 # Router (prefixo `/api/v1` aplicado em `main.py`)
 # ---------------------------------------------------------------------------
@@ -334,7 +354,8 @@ def cadastro(
     nem Sessao ficam gravados.
     """
     sessao, token, usuario = cadastrar(
-        db, pedido.name, pedido.email, pedido.password, agora, _ttl_sessao(request)
+        db, pedido.name, pedido.email, pedido.password, agora, _ttl_sessao(request),
+        objetivo=pedido.objective,
     )
     return _resposta_sessao(sessao, token, usuario)
 

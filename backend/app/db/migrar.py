@@ -12,6 +12,7 @@ Equivale a rodar, nesta ordem::
     alembic -n videos upgrade head          # choosen_videos
     alembic -n busca_listas upgrade head    # choosen_busca_listas
     alembic -n historico upgrade head       # choosen_historico
+    alembic -n cobranca upgrade head        # choosen_cobranca
 
 e depois grava ``servico``, ``permissao`` e ``assinatura`` e republica os perfis
 em ``usuario_publico``. Cada banco usa a própria variável de ambiente (veja o
@@ -33,7 +34,7 @@ except ImportError:  # sem o pacote, o Python acha a pasta backend/alembic no lu
 from app.autenticacao import republicar
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
-SECOES = ("alembic", "compartilhado", "comunidades", "videos", "busca_listas", "historico")
+SECOES = ("alembic", "compartilhado", "comunidades", "videos", "busca_listas", "historico", "cobranca")
 
 
 def migrar() -> None:

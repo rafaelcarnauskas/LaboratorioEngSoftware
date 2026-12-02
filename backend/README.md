@@ -19,6 +19,7 @@ Todas as dependências em `requirements.txt` têm versão fixa (`==`). Duas mere
 
 - `psycopg[binary]`: driver do PostgreSQL (`postgresql://` vira `postgresql+psycopg://`).
 - `tzdata`: base de fusos horários para `ZoneInfo("America/Sao_Paulo")` no Windows, usada pelo `historico`.
+- `segno`: QR code (SVG) do PIX simulado da `cobranca`.
 
 ## Configuração
 
@@ -33,8 +34,11 @@ Lida de variáveis de ambiente em `app/core/config.py`. Valor inválido interrom
 | `CHOOSEN_VIDEOS_DATABASE_URL` | `sqlite:///<backend>/choosen_videos.db` | Banco próprio dos Vídeos. |
 | `CHOOSEN_BUSCA_LISTAS_DATABASE_URL` | `sqlite:///<backend>/choosen_busca_listas.db` | Banco próprio da Busca e Listas. |
 | `CHOOSEN_HISTORICO_DATABASE_URL` | `sqlite:///<backend>/choosen_historico.db` | Banco próprio do Histórico. |
+| `CHOOSEN_COBRANCA_DATABASE_URL` | `sqlite:///<backend>/choosen_cobranca.db` | Banco próprio da Cobrança. |
+| `CHOOSEN_TARIFA_PARCIAL_CENTAVOS`, `CHOOSEN_TARIFA_COMPLETO_CENTAVOS`, `CHOOSEN_TARIFA_MINUTO_CENTAVOS` | `10` / `30` / `1` | Tarifas da Cobrança (vídeo parcial, vídeo completo, minuto assistido). |
+| `CHOOSEN_SMTP_HOST` (ou `SMTP_HOST`), `CHOOSEN_SMTP_PORT`, `CHOOSEN_SMTP_USUARIO`, `CHOOSEN_SMTP_SENHA`, `CHOOSEN_SMTP_REMETENTE` | (vazio), `587`, (vazio), (vazio), `cobranca@choosen.dev` | SMTP opcional da Cobrança. Sem host, o e-mail fica só em `email_saida` (veja `GET /api/v1/cobranca/caixa-de-saida`, admin). Com usuário, usa STARTTLS + login. |
 | `CHOOSEN_INFRA_URL` | (vazio) | Endereço da API de Dados Compartilhados. Vazio: os serviços a chamam no mesmo processo. Preenchido (ex.: `http://localhost:8000`): por HTTP, com as credenciais abaixo. |
-| `CHOOSEN_CREDENCIAL_<SERVICO>` | (vazio) | Credencial de cada serviço na API HTTP (`AUTENTICACAO`, `COMUNIDADES`, `VIDEOS`, `BUSCA_LISTAS`, `HISTORICO`). O banco guarda só o SHA-256. Sem ela, o serviço não usa a API por HTTP. |
+| `CHOOSEN_CREDENCIAL_<SERVICO>` | (vazio) | Credencial de cada serviço na API HTTP (`AUTENTICACAO`, `COMUNIDADES`, `VIDEOS`, `BUSCA_LISTAS`, `HISTORICO`, `COBRANCA`). O banco guarda só o SHA-256. Sem ela, o serviço não usa a API por HTTP. |
 | `CHOOSEN_CORS_ORIGINS` | `http://localhost:5173` | Origens permitidas, separadas por vírgula (espaços nas pontas são ignorados). Se ausente, usa `CORS_ORIGINS`. |
 | `CHOOSEN_SESSION_TTL_MINUTES` | `10080` (7 dias) | Validade da sessão em minutos, inteiro de 1 a 525600. |
 | `CHOOSEN_FRONTEND_URL` | `http://localhost:5173` | Base do link de redefinição de senha. |
@@ -51,9 +55,10 @@ O sistema tem cinco microserviços. Cada um tem **um banco próprio**, que nenhu
 |---|---|---|---|
 | `choosen_autenticacao` | Autenticação | `usuario`, `sessao`, `token_redefinicao` | `app/autenticacao/modelo.py` |
 | `choosen_comunidades` | Comunidades | `comunidade`, `nicho`, `participacao` | `app/comunidades/modelo.py` |
-| `choosen_videos` | Vídeos | `video`, `curtida`, `comentario`, `reproducao` | `app/videos/modelo.py` |
+| `choosen_videos` | Vídeos | `video`, `curtida`, `comentario`, `avaliacao`, `reproducao` | `app/videos/modelo.py` |
 | `choosen_busca_listas` | Busca e Listas | `lista`, `item_lista`, `indice_busca` | `app/busca_listas/modelo.py` |
 | `choosen_historico` | Histórico | `visualizacao`, `preferencia_tempo` | `app/historico/modelo.py` |
+| `choosen_cobranca` | Cobrança | `consumo`, `fatura`, `email_saida` | `app/cobranca/modelo.py` |
 | `choosen_compartilhado` | Infraestrutura | `usuario_publico`, `comunidade_publica`, `nicho_publico`, `video_publico`; `servico`, `permissao`, `assinatura`, `mensagem`, `entrega` | `app/infraestrutura/modelo.py` |
 
 Todo banco próprio tem também `mensagem_enviada` (outbox: a mensagem é gravada na mesma transação da mudança e publicada depois do `commit`) e `mensagem_recebida` (ids já processados, para não aplicar a mesma mensagem duas vezes). Ver `app/mensageria/outbox.py`.
@@ -70,7 +75,7 @@ Referências para outro banco (por exemplo `lista.usuario_id`) são **lógicas**
 |---|---|---|
 | `usuario_publico` | Autenticação | Comunidades, Vídeos, Busca e Listas, Histórico |
 | `comunidade_publica`, `nicho_publico` | Comunidades | Vídeos, Busca e Listas |
-| `video_publico` | Vídeos | Busca e Listas, Histórico, Comunidades |
+| `video_publico` | Vídeos | Busca e Listas, Histórico, Comunidades, Cobrança |
 
 ### Mensagens
 
@@ -79,11 +84,12 @@ O barramento (`app/infraestrutura/barramento.py`) registra cada mensagem em `men
 | Mensagem | Publicada por | Assinantes | Efeito |
 |---|---|---|---|
 | `UsuarioCadastrado`, `PerfilAtualizado` | Autenticação | Infraestrutura | Grava `usuario_publico`. |
-| `UsuarioRemovido` | Autenticação | Infraestrutura, Comunidades, Vídeos, Busca e Listas, Histórico | Remove `usuario_publico` e os dados do usuário em cada serviço. |
+| `UsuarioRemovido` | Autenticação | Infraestrutura, Comunidades, Vídeos, Busca e Listas, Histórico, Cobrança | Remove `usuario_publico` e os dados do usuário em cada serviço. |
 | `ComunidadeCriada`, `ComunidadeAtualizada` | Comunidades | Infraestrutura | Grava `comunidade_publica` e `nicho_publico`. |
 | `MembroEntrou`, `MembroSaiu` | Comunidades | Infraestrutura | Atualiza `comunidade_publica.quantidade_membros`. |
 | `VideoPublicado`, `VideoAtualizado`, `VideoRemovido` | Vídeos | Infraestrutura, Busca e Listas | Atualiza `video_publico` e o `indice_busca`. |
 | `ReproducaoRegistrada` | Vídeos | Histórico | Soma a reprodução em `visualizacao`. |
+| `VisualizacaoRegistrada` | Histórico | Cobrança | Grava o incremento assistido em `consumo`. |
 
 Na autenticação, as mensagens de usuário saem de um evento `before_flush` (`app/autenticacao/mensagens.py`), então cadastro, edição de perfil, troca e redefinição de senha e semeadura publicam sem mudar `servico.py`. O conteúdo não tem e-mail, senha, sessões nem tokens.
 
@@ -111,6 +117,7 @@ Com a configuração padrão, isso cria os seis arquivos SQLite em `backend/`. C
 | `alembic -n videos upgrade head` | `CHOOSEN_VIDEOS_DATABASE_URL` | `alembic_version_videos` |
 | `alembic -n busca_listas upgrade head` | `CHOOSEN_BUSCA_LISTAS_DATABASE_URL` | `alembic_version_busca_listas` |
 | `alembic -n historico upgrade head` | `CHOOSEN_HISTORICO_DATABASE_URL` | `alembic_version_historico` |
+| `alembic -n cobranca upgrade head` | `CHOOSEN_COBRANCA_DATABASE_URL` | `alembic_version_cobranca` |
 
 Exemplo com PostgreSQL (um banco por serviço no mesmo servidor):
 
@@ -122,6 +129,7 @@ $env:CHOOSEN_COMUNIDADES_DATABASE_URL = "$base/choosen_comunidades"
 $env:CHOOSEN_VIDEOS_DATABASE_URL = "$base/choosen_videos"
 $env:CHOOSEN_BUSCA_LISTAS_DATABASE_URL = "$base/choosen_busca_listas"
 $env:CHOOSEN_HISTORICO_DATABASE_URL = "$base/choosen_historico"
+$env:CHOOSEN_COBRANCA_DATABASE_URL = "$base/choosen_cobranca"
 python -m app.db.migrar
 ```
 
@@ -151,7 +159,7 @@ Só roda com `CHOOSEN_ENV=development` (o padrão); em outro ambiente recusa e s
 
 - cria ou restaura `victor@email.com` / `choosen123` (nome `Victor Mendes`, username `victor`, `isCommunityAdmin` e `isSystemAdmin` verdadeiros), sem duplicar o registro;
 - cria os autores dos vídeos de demonstração, contas que não entram no sistema (o `hash_senha` delas não é um hash válido);
-- grava as três comunidades com seus nichos e publica os 15 vídeos do catálogo.
+- grava as três comunidades com seus nichos e publica os 25 vídeos do catálogo (10 deles com 5 min, para avaliação e preferências).
 
 `python -m app.autenticacao.semear` cria só os usuários.
 
@@ -178,13 +186,36 @@ Ainda não há envio de e-mail. Com `CHOOSEN_ENV=development`, quando o e-mail p
 
 Abra o link no navegador para chegar à tela de redefinição. Fora de development o token não aparece em nenhum log.
 
+## Gestão do banco de vídeos
+
+Só para `isSystemAdmin` (os demais recebem 403): `POST/PATCH/DELETE /api/v1/videos`, `GET /videos/exportar?formato=json|csv` e `POST /videos/importar` (multipart ou corpo cru, JSON ou CSV).
+
+- `DELETE` é remoção lógica (`status=removido`, 204). Um id removido volta pelo `POST` (201) ou pela importação, que o conta em `restaurados`; o relatório é `{criados, atualizados, restaurados, erros: [{linha, id, mensagem}]}`, com `linha` = N-ésimo registro de dados (o cabeçalho do CSV não conta).
+- Importação até 2 MB (acima: 413) e 1000 registros (acima: 422).
+- Id existente (inclusive removido) é mesclado por coluna, como o `PATCH`: só as colunas presentes mudam e o autor só troca se `authorId` vier.
+- No CSV exportado, textos que começam com `=`, `+`, `-`, `@`, tab ou CR (mesmo depois de aspas simples) ganham um `'` na frente (contra CSV injection); a importação de CSV remove um `'` antes desses caracteres.
+- O CSV não limpa campo opcional (célula vazia mantém o valor); para limpar, use JSON com `null` ou o `PATCH`.
+- Conflito de id com outra operação simultânea vira erro da linha ("id criado por outra operação; tente de novo"), sem interromper o resto da importação.
+
+## Mídia dos vídeos (reprodução)
+
+Os arquivos ficam fora do git, em `backend/midia/<video_id>/<360|720>.mp4` (`CHOOSEN_MIDIA_DIR` muda a pasta). Para gerar os 10 `demo-5min-*` (300 s, 360p e 720p, ~250 MB, ~2 min; precisa de ffmpeg e aborta com menos de 2 GB livres):
+
+```bash
+python scripts/gerar_midia.py            # --duracao 5 --qualidades 360 --saida /tmp/midia para clipes curtos
+```
+
+`GET /api/v1/videos/{id}/midia?q=360|720` é pública (só vídeo publicado), aceita `Range` (206/416) e, com `download=1`, vem como anexo. `GET /videos` traz `midias: [{q, url, kbps}]` com as qualidades que existem no disco.
+
+Posição de reprodução por usuário: `PUT /api/v1/historico/posicoes/{videoId} {segundos}` (200; 204 quando passa de 90 % da duração, e a posição é apagada) e `GET` (404 se não houver).
+
 ## Testes
 
 ```powershell
-python -m pytest app/tests
+python -m pytest tests
 ```
 
-O `app/tests/conftest.py` define `CHOOSEN_ENV=test` e descarta as outras variáveis `CHOOSEN_*`, `DATABASE_URL` e `CORS_ORIGINS` da máquina. Cada teste usa uma cópia temporária de um SQLite criado pelas migrations, nunca `backend/choosen.db`, e qualquer acesso à rede falha. A suíte leva cerca de 4 minutos.
+`tests/conftest.py` cria os seis bancos em SQLite temporário pelas migrations (nunca os `choosen*.db` de `backend/`) e um `create_app()` novo por teste. Com o ROS no `PYTHONPATH`, rode com `env -u PYTHONPATH`.
 
 ## Restaurar o estado inicial do banco
 

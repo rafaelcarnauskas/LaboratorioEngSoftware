@@ -1,0 +1,38 @@
+.faturas-tabela {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+}
+
+.faturas-tabela th,
+.faturas-tabela td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #35445f;
+  text-align: left;
+}
+
+.faturas-detalhe {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid #35445f;
+  border-radius: 8px;
+}
+
+.faturas-codigo {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+
+.faturas-qr {
+  width: 180px;
+  height: 180px;
+  background: #fff;
+}
+
+.caixa-email {
+  width: 100%;
+  min-height: 420px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+}

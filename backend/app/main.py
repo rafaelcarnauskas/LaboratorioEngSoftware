@@ -14,9 +14,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.autenticacao.api import obter_usuario_atual, router as autenticacao_router
+from app.autenticacao.api import obter_usuario_atual, obter_usuario_opcional, router as autenticacao_router
 from app.autenticacao.servico import ErroDominio
 from app.busca_listas.api import router as busca_listas_router
+from app.cobranca.api import router as cobranca_router
 from app.comunidades.api import router as comunidades_router
 from app.core.config import carregar_configuracao
 from app.historico.api import router as historico_router
@@ -27,7 +28,9 @@ from app.videos.api import create_router as create_videos_router
 logger = logging.getLogger("app.main")
 
 METODOS_CORS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-CABECALHOS_CORS = ["Authorization", "Content-Type"]
+CABECALHOS_CORS = ["Authorization", "Content-Type", "Range"]
+# O <video> lê o tamanho e pula por Range (F5).
+CABECALHOS_EXPOSTOS = ["Content-Range", "Content-Length", "Accept-Ranges"]
 
 # Primeiro item de `loc` que indica a origem do valor, não o nome do campo.
 _ORIGENS_LOC = {"body", "query", "path", "header", "cookie"}
@@ -126,6 +129,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,  # o token vai no cabeçalho Authorization, não em cookie
         allow_methods=METODOS_CORS,
         allow_headers=CABECALHOS_CORS,
+        expose_headers=CABECALHOS_EXPOSTOS,
     )
 
     app.add_exception_handler(ErroDominio, _tratar_erro_dominio)
@@ -140,8 +144,10 @@ def create_app() -> FastAPI:
     )
     app.include_router(historico_router)  # já tem o prefixo /api/v1
     app.include_router(busca_listas_router)  # já tem o prefixo /api/v1
+    app.include_router(cobranca_router)  # já tem o prefixo /api/v1
     app.include_router(
-        create_videos_router(plataforma.videos, plataforma.reproducoes, obter_usuario_atual)
+        create_videos_router(plataforma.videos, plataforma.reproducoes, obter_usuario_atual,
+                             obter_usuario_opcional)
     )
     # API de Dados Compartilhados (interface remota da infraestrutura, para serviços).
     app.include_router(infraestrutura_router)

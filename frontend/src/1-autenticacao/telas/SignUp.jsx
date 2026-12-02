@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ErroConflito, isEmailTaken, isValidEmail, mensagemDeErro, signUp } from '../orquestrador'
+import { OBJETIVOS, ehObjetivo } from '../modelo/objetivos'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import './Login.css'
 
@@ -8,7 +9,7 @@ const MIN_PASSWORD_LENGTH = 8
 const MENSAGEM_EMAIL_EM_USO = 'An account with this email already exists.'
 const MENSAGEM_CAMPO_INVALIDO = 'Some of the information is invalid. Please check your details and try again.'
 
-const emptyForm = { name: '', email: '', password: '', confirmPassword: '' }
+const emptyForm = { name: '', email: '', password: '', confirmPassword: '', objective: '' }
 
 // Validações locais (síncronas), com os mesmos textos do mock (Requisito 15.4).
 function validateLocal(form) {
@@ -26,6 +27,9 @@ function validateLocal(form) {
 
   if (!form.confirmPassword) errors.confirmPassword = 'Please confirm your password.'
   else if (form.confirmPassword !== form.password) errors.confirmPassword = 'Passwords do not match.'
+
+  // Obrigatório só na tela (F6); na API é opcional.
+  if (!ehObjetivo(form.objective)) errors.objective = 'Choose what you want from Choosen.'
 
   return errors
 }
@@ -115,7 +119,7 @@ function SignUp({ onSignUp, onGoToLogin }) {
       if (Object.keys(errors).length > 0) return
 
       // Sem o campo de confirmação de senha (4.1).
-      perfil = await signUp({ name: dados.name, email: dados.email, password: dados.password })
+      perfil = await signUp({ name: dados.name, email: dados.email, password: dados.password, objective: dados.objective })
     } catch (erro) {
       if (!montadoRef.current) return
       if (erro instanceof ErroConflito) {
@@ -219,6 +223,26 @@ function SignUp({ onSignUp, onGoToLogin }) {
             onChange={handleChange}
             error={fieldErrors.confirmPassword}
           />
+
+          <div className="login-field">
+            <label htmlFor="signup-objective">What do you want from Choosen?</label>
+            <div className="login-input">
+              <select
+                id="signup-objective"
+                name="objective"
+                value={form.objective}
+                onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.objective)}
+                aria-describedby={fieldErrors.objective ? 'signup-objective-error' : undefined}
+              >
+                <option value="">Choose one</option>
+                {OBJETIVOS.map((o) => <option key={o.valor} value={o.valor}>{o.label}</option>)}
+              </select>
+            </div>
+            {fieldErrors.objective && (
+              <p className="login-field-error" id="signup-objective-error" role="alert">{fieldErrors.objective}</p>
+            )}
+          </div>
 
           <button
             className="login-submit"

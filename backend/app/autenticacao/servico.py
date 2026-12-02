@@ -438,6 +438,7 @@ def criar_usuario(
     *,
     antes_do_commit: Callable[[Usuario], object] | None = None,
     codigo_falha: str = CODIGO_FALHA_AO_SALVAR,
+    objetivo: str | None = None,
 ) -> Usuario:
     """Cria o Usuario do cadastro e confirma num único ``commit``
     (1.1–1.6, 1.10, 1.11, 1.14, 1.15, 4.2–4.4, 4.7).
@@ -504,6 +505,7 @@ def criar_usuario(
             foto="",
             is_community_admin=False,
             is_system_admin=False,
+            objetivo=objetivo,
             criado_em=agora,
             atualizado_em=agora,
         )
@@ -578,6 +580,8 @@ def atualizar(db: Session, usuario: Usuario, dados: DadosPerfil, agora: datetime
     usuario.username_normalizado = username_normalizado
     usuario.descricao = descricao
     usuario.foto = foto
+    if "objective" in dados.model_fields_set:
+        usuario.objetivo = dados.objective
     usuario.atualizado_em = agora
     confirmar(db, CODIGO_FALHA_AO_SALVAR)
     return usuario
@@ -651,6 +655,7 @@ def para_perfil_publico(usuario: Usuario) -> PerfilPublico:
         photo=usuario.foto,
         is_community_admin=usuario.is_community_admin,
         is_system_admin=usuario.is_system_admin,
+        objective=usuario.objetivo,
         created_at=usuario.criado_em,
         updated_at=usuario.atualizado_em,
     )
@@ -816,7 +821,7 @@ def autenticar(
 
 
 def cadastrar(
-    db: Session, nome: str, email: str, senha: str, agora: datetime, ttl: int
+    db: Session, nome: str, email: str, senha: str, agora: datetime, ttl: int, objetivo: str | None = None
 ) -> tuple[Sessao, str, Usuario]:
     """Cadastro com login automático (4.2–4.5, 4.7, 4.9): cria o Usuario e a
     primeira Sessao dele num único ``commit`` e devolve a Sessao, o
@@ -852,6 +857,7 @@ def cadastrar(
                 agora,
                 antes_do_commit=acrescentar_sessao,
                 codigo_falha=CODIGO_FALHA_AO_SALVAR,
+                objetivo=objetivo,
             )
         except ErroTokenSessaoEmUso:
             continue

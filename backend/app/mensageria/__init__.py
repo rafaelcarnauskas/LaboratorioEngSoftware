@@ -28,6 +28,7 @@ COMUNIDADES = "comunidades"
 VIDEOS = "videos"
 BUSCA_LISTAS = "busca_listas"
 HISTORICO = "historico"
+COBRANCA = "cobranca"
 INFRAESTRUTURA = "infraestrutura"
 
 # Tipos de mensagem.
@@ -42,6 +43,7 @@ VIDEO_PUBLICADO = "VideoPublicado"
 VIDEO_ATUALIZADO = "VideoAtualizado"
 VIDEO_REMOVIDO = "VideoRemovido"
 REPRODUCAO_REGISTRADA = "ReproducaoRegistrada"
+VISUALIZACAO_REGISTRADA = "VisualizacaoRegistrada"
 
 
 def instante_iso(valor: datetime) -> str:

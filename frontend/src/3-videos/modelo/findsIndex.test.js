@@ -1,6 +1,6 @@
 //`selectFinds` é a interseção exata dos filtros
 // informados, com conjunto de nichos vazio significando "todos".
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import fc from 'fast-check'
 import { categoryDefinitions, categoryKey } from '../../4-busca-listas/modelo/categories'
 import { selectFinds } from './findsIndex'
@@ -111,5 +111,21 @@ describe('Property 2: seleção de finds é a interseção exata dos filtros', (
       }),
       { numRuns: RUNS },
     )
+  })
+})
+
+describe('aplicarAvaliacao', () => {
+  it('troca a avaliação do find no catálogo e aceita null (avaliação removida)', async () => {
+    const { aplicarAvaliacao, findsById } = await import('./findsIndex')
+    const [id, find] = findsById.entries().next().value
+    const original = { mediaAvaliacao: find.mediaAvaliacao, totalAvaliacoes: find.totalAvaliacoes,
+      minhaAvaliacao: find.minhaAvaliacao, meuComentario: find.meuComentario }
+    onTestFinished(() => Object.assign(find, original))
+    aplicarAvaliacao({ id, mediaAvaliacao: 4.5, totalAvaliacoes: 2, minhaAvaliacao: 5, meuComentario: 'bom' })
+    expect([find.mediaAvaliacao, find.totalAvaliacoes, find.minhaAvaliacao, find.meuComentario])
+      .toEqual([4.5, 2, 5, 'bom'])
+    aplicarAvaliacao({ id, mediaAvaliacao: null, totalAvaliacoes: 0, minhaAvaliacao: null })
+    expect([find.mediaAvaliacao, find.totalAvaliacoes, find.minhaAvaliacao]).toEqual([null, 0, null])
+    expect(() => aplicarAvaliacao({ id: 'nao-existe', mediaAvaliacao: 1 })).not.toThrow()
   })
 })

@@ -15,6 +15,24 @@ export function substituirFinds(novos) {
   for (const find of finds) findsById.set(find.id, find)
 }
 
+// Aplica no catálogo o Video devolvido por PUT/DELETE /avaliacao; o post remontado
+// já nasce com a média nova. Null em media/minha é válido (avaliação removida).
+export function aplicarAvaliacao(video) {
+  const find = findsById.get(video?.id)
+  if (!find) return
+  Object.assign(find, {
+    mediaAvaliacao: video.mediaAvaliacao,
+    totalAvaliacoes: video.totalAvaliacoes ?? 0,
+    minhaAvaliacao: video.minhaAvaliacao,
+    meuComentario: video.meuComentario ?? null,
+  })
+}
+
+// Ao sair: a nota do usuário anterior não pode sobrar no catálogo.
+export function limparMinhasAvaliacoes() {
+  for (const find of finds) Object.assign(find, { minhaAvaliacao: null, meuComentario: null })
+}
+
 // Eventos cujo find saiu do catálogo são descartados na exibição, mas
 // permanecem no storage: o catálogo mock pode mudar entre sessões.
 export function hydrate(events) {

@@ -7,6 +7,10 @@ pydantic-settings==2.16.0
 argon2-cffi==25.1.0
 pytest==9.1.1
 httpx==0.28.1
+# Upload de arquivo (multipart) em POST /videos/importar.
+python-multipart==0.0.34
 psycopg[binary]==3.3.6
 # Base de fusos horários para ZoneInfo("America/Sao_Paulo") no Windows (usado em historico).
 tzdata==2026.5
+# QR code do PIX (SVG) da Cobrança.
+segno==1.6.1
