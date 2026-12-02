@@ -31,7 +31,8 @@ export async function participarNaComunidade(comunidadeId, usuarioId = 'usuario-
   return response.json()
 }
 
-const TEMPO_LIMITE_MS = 8000
+// O backend grátis do Render pode levar ~50 s para acordar; 8 s fazia o catálogo cair nos dados de exemplo.
+const TEMPO_LIMITE_MS = 30_000
 
 // Catálogo de comunidades em `GET /api/v1/comunidades` (exige sessão).
 export async function buscarComunidades() {

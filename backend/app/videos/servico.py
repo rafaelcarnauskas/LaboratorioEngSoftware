@@ -158,6 +158,14 @@ def _contar(sessao: Session, modelo, video_id: str) -> int:
     return sessao.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
 
 
+def _contar_por_video(sessao: Session, modelo, ids: list[str]) -> dict[str, int]:
+    """Contagem de vários vídeos numa consulta só (com o banco remoto, uma por vídeo custava segundos)."""
+    if not ids:
+        return {}
+    return dict(sessao.execute(select(modelo.video_id, func.count()).where(modelo.video_id.in_(ids))
+                               .group_by(modelo.video_id)).all())
+
+
 class VideoService:
     def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados,
                  midia_dir: Path | None = None) -> None:
@@ -253,7 +261,10 @@ class VideoService:
 
     def _montar(self, sessao: Session, linhas: list[VideoTabela], usuario_id: str | None = None) -> list[Video]:
         autores = self._autores({l.autor_id for l in linhas})
-        resumo, minhas = self._avaliacoes(sessao, [l.id for l in linhas], usuario_id)
+        ids = [l.id for l in linhas]
+        resumo, minhas = self._avaliacoes(sessao, ids, usuario_id)
+        curtidas = _contar_por_video(sessao, Curtida, ids)
+        comentarios = _contar_por_video(sessao, Comentario, ids)
         agora = agora_utc()
         videos = []
         for l in linhas:
@@ -261,8 +272,8 @@ class VideoService:
             videos.append(Video(
                 id=l.id, title=l.titulo, category=l.categoria, community_id=l.comunidade_id,
                 niche_id=l.nicho_id, author=autor.get("username", ""), avatar=autor.get("foto_url") or None,
-                image=l.thumbnail_url, caption=l.legenda, likes=_contar(sessao, Curtida, l.id),
-                comment_count=_contar(sessao, Comentario, l.id),
+                image=l.thumbnail_url, caption=l.legenda, likes=curtidas.get(l.id, 0),
+                comment_count=comentarios.get(l.id, 0),
                 posted_at=tempo_relativo(l.publicado_em, agora), duration=l.duracao_segundos,
                 media_url=l.midia_url,
                 media_avaliacao=round(float(resumo[l.id][0]), 2) if l.id in resumo else None,
