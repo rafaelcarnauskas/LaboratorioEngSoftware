@@ -111,6 +111,11 @@ def _origens_cors(config) -> list[str]:
 
 def create_app() -> FastAPI:
     config = carregar_configuracao()
+    if config.env != "test":
+        # O Render sobe só o uvicorn: as migrations rodam aqui (idempotentes).
+        from app.db import migrar
+        if migrar.main() != 0:
+            raise RuntimeError("Falha ao aplicar as migrations.")
 
     app = FastAPI(title="Choosen API", version="0.1.0")
     app.state.config = config

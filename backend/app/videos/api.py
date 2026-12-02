@@ -6,6 +6,9 @@ Example: ``app.include_router(create_router(videos, playback, obter_usuario_atua
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -18,6 +21,7 @@ from app.mensageria import instante_iso
 from .midia import QUALIDADES
 from .modelo import Video
 from .servico import (
+    MAX_ENVIO_BYTES,
     MAX_IMPORTACAO_BYTES,
     MAX_IMPORTACAO_REGISTROS,
     InvalidWatchedSecondsError,
@@ -216,6 +220,15 @@ def create_router(
             raise HTTPException(status_code=403, detail="Apenas administradores podem gerenciar vídeos.")
         return user
 
+    def dono_ou_admin(video_id: str, user: Any = Depends(current_user_dependency)) -> Any:
+        try:
+            autor = videos.autor_de(video_id)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
+        if not _e_admin(user) and autor != _user_id(user):
+            raise HTTPException(status_code=403, detail="Só o autor ou um administrador pode alterar este vídeo.")
+        return user
+
     def _interagir(funcao, *args) -> Video:
         try:
             return funcao(*args)
@@ -254,6 +267,39 @@ def create_router(
     def my_ratings(user: Any = Depends(current_user_dependency)) -> list[MinhaAvaliacaoResponse]:
         return [MinhaAvaliacaoResponse(**{**a, "avaliado_em": instante_iso(a["avaliado_em"])})
                 for a in videos.minhas_avaliacoes(_user_id(user))]
+
+    @router.get("/meus", response_model=list[VideoResponse], name="meus_videos")
+    def mine(user: Any = Depends(current_user_dependency)) -> list[Video]:
+        return videos.meus_videos(_user_id(user))
+
+    @router.post("/enviar", response_model=VideoResponse, status_code=201, name="enviar_video")
+    async def upload(request: Request, user: Any = Depends(current_user_dependency)) -> Video:
+        # Qualquer usuário logado publica; a duração sai do próprio arquivo (ffmpeg).
+        declarado = request.headers.get("content-length", "")
+        if not declarado.isdigit():
+            raise HTTPException(status_code=411, detail="Envie o vídeo com Content-Length.")
+        if int(declarado) > MAX_ENVIO_BYTES:
+            raise HTTPException(status_code=413, detail=f"O vídeo passa de {MAX_ENVIO_BYTES // 1024**3} GB.")
+        if videos.midia_dir is None:
+            raise HTTPException(status_code=503, detail="Envio de vídeo indisponível.")
+        formulario = await request.form(max_files=1, max_fields=10)
+        arquivo = formulario.get("arquivo")
+        if not hasattr(arquivo, "read"):
+            raise HTTPException(status_code=422, detail="Escolha um arquivo de vídeo.")
+        campos = {"titulo": "title", "legenda": "caption", "categoria": "category",
+                  "comunidade_id": "communityId", "nicho_id": "nicheId"}
+        dados = {coluna: formulario.get(nome) for coluna, nome in campos.items()}
+        videos.midia_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=videos.midia_dir, prefix=".bruto-", delete=False) as destino:
+            await run_in_threadpool(shutil.copyfileobj, arquivo.file, destino, 1024 * 1024)
+        origem = Path(destino.name)
+        try:
+            return await run_in_threadpool(videos.publicar_envio, origem, dados, _user_id(user))
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        finally:
+            origem.unlink(missing_ok=True)
+            await formulario.close()
 
     @router.get("/exportar", name="exportar_videos")
     def export(formato: Literal["json", "csv"] = Query(default="json"), _admin: Any = Depends(admin)) -> Response:
@@ -330,12 +376,23 @@ def create_router(
             return FileResponse(caminho, media_type="video/mp4", filename=f"{video_id}-{q}p.mp4")
         return FileResponse(caminho, media_type="video/mp4")
 
+    @router.get("/{video_id}/capa", name="capa_video")
+    def cover(video_id: str) -> FileResponse:
+        try:
+            return FileResponse(videos.arquivo_capa(video_id), media_type="image/jpeg")
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Capa não encontrada.") from error
+
     @router.patch("/{video_id}", response_model=VideoResponse, name="editar_video")
-    def update(video_id: str, payload: VideoEdicao, _admin: Any = Depends(admin)) -> Video:
-        return _interagir(videos.atualizar_video, video_id, _para_colunas(payload, parcial=True))
+    def update(video_id: str, payload: VideoEdicao, user: Any = Depends(dono_ou_admin)) -> Video:
+        colunas = _para_colunas(payload, parcial=True)
+        if not _e_admin(user):  # o autor não passa o vídeo para outra pessoa nem troca a mídia
+            for coluna in ("autor_id", "duracao_segundos", "midia_url", "thumbnail_url"):
+                colunas.pop(coluna, None)
+        return _interagir(videos.atualizar_video, video_id, colunas)
 
     @router.delete("/{video_id}", status_code=204, name="remover_video")
-    def remove(video_id: str, _admin: Any = Depends(admin)) -> Response:
+    def remove(video_id: str, _user: Any = Depends(dono_ou_admin)) -> Response:
         try:
             videos.remover_video(video_id)
         except VideoNotFoundError as error:

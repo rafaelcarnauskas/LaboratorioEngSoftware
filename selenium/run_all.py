@@ -17,6 +17,7 @@ def main():
         ("tests_faturas", pasta / "test_faturas.py"),
         ("tests_reproducao", pasta / "test_reproducao.py"),
         ("tests_dois_usuarios", pasta / "test_dois_usuarios.py"),
+        ("tests_publicar_video", pasta / "test_publicar_video.py"),
     )
     suite = unittest.TestSuite()
     for name, path in test_files:

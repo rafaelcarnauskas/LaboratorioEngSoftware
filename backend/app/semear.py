@@ -28,6 +28,7 @@ from app.core.relogio import agora_utc
 from app.infraestrutura.catalogo import USUARIO_PUBLICO
 from app.mensageria import VIDEOS
 from app.plataforma import montar_plataforma
+from app.videos.servico import VideoNotFoundError
 
 COMUNIDADES_DEMO = (
     ("poli-usp", "Poli USP", "Esportes e vida acadêmica da Escola Politécnica da USP.",
@@ -114,48 +115,10 @@ VIDEOS_DEMO = (
               'Um aquecimento melhor antes da sua próxima corrida',
               'Um aquecimento melhor antes da sua próxima corrida',
               46, None, False),
-    # Vídeos de ~5 min para demonstrar avaliação e preferências (clicado/parcial/assistido).
-    VideoDemo('demo-5min-1', 'BmPoliUsp', 'poli-usp', 'basquete', 'sports',
-              'Treino tático de basquete completo',
-              'Sequência de jogadas ensaiadas da equipe da Poli, do aquecimento ao contra-ataque.',
-              300, None, False),
-    VideoDemo('demo-5min-2', 'movebetter', 'poli-usp', 'atletismo', 'sports',
-              'Treino de corrida para iniciantes',
-              'Plano de três semanas para sair do sofá e correr 5 km sem se machucar.',
-              300, None, False),
-    VideoDemo('demo-5min-3', 'SoSoMariano', 'judo-brasil', 'tecnica', 'sports',
-              'Técnicas de projeção no judô',
-              'Quatro projeções básicas do judô explicadas em câmera lenta, com os erros mais comuns.',
-              300, None, False),
-    VideoDemo('demo-5min-4', 'littlepaws', 'vida-de-pet', 'rotina', 'cute',
-              'Um dia inteiro com dois gatinhos',
-              'Da manhã à noite com dois filhotes: comida, brincadeira e muita soneca.',
-              300, None, False),
-    VideoDemo('demo-5min-5', 'RafaelCarnauskas', 'vida-de-pet', 'cuidados', 'cute',
-              'Banho e tosa passo a passo',
-              'Como dar banho e tosar o cachorro em casa com segurança, passo a passo.',
-              300, None, False),
-    VideoDemo('demo-5min-6', 'codequick', 'poli-usp', 'vida-academica', 'tips',
-              'Como organizar a semana de provas',
-              'Método simples para dividir o estudo da semana de provas sem virar a noite.',
-              300, None, False),
-    VideoDemo('demo-5min-7', 'smallspaces', 'poli-usp', 'vida-academica', 'tips',
-              'Montando uma mesa de estudos barata',
-              'Mesa, luz e cadeira para estudar bem gastando pouco, com itens fáceis de achar.',
-              300, None, False),
-    VideoDemo('demo-5min-8', 'futurebits', 'poli-usp', 'vida-academica', 'technology',
-              'O que tem dentro de um processador',
-              'Um passeio por dentro do processador: transistores, núcleos e memória cache.',
-              300, None, False),
-    VideoDemo('demo-5min-9', 'curiouslab', 'vida-de-pet', 'cuidados', 'curiosities',
-              'Como os cães enxergam as cores',
-              'Por que os cães veem azul e amarelo, e como isso muda a escolha dos brinquedos.',
-              300, None, False),
-    VideoDemo('demo-5min-10', 'goodmood', 'vida-de-pet', 'festas', 'humor',
-              'Os pets mais desastrados da festa',
-              'Compilação dos tombos mais engraçados dos pets nas festas de fim de ano.',
-              300, None, False),
 )
+
+# Vídeos sintéticos de versões anteriores do seed: removidos de bancos que já os tenham.
+VIDEOS_RETIRADOS = tuple(f"demo-5min-{n}" for n in range(1, 11))
 
 
 def _erro(mensagem: str) -> int:
@@ -194,6 +157,15 @@ def main() -> int:
                 publicado_em=agora - idade - timedelta(seconds=posicao),
             )
         print(f"{len(VIDEOS_DEMO)} vídeos de demonstração publicados.")
+        retirados = 0
+        for video_id in VIDEOS_RETIRADOS:
+            try:
+                plataforma.videos.remover_video(video_id)
+                retirados += 1
+            except VideoNotFoundError:
+                pass
+        if retirados:
+            print(f"{retirados} vídeos sintéticos antigos removidos.")
         return 0
     finally:
         plataforma.fechar()

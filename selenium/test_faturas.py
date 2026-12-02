@@ -14,15 +14,14 @@ _PASTA_SELENIUM = str(Path(__file__).resolve().parent)
 if _PASTA_SELENIUM not in sys.path:
     sys.path.insert(0, _PASTA_SELENIUM)
 
-from apoio_sessao import URL_API, _post_json, email_unico, gravar_sessao, montar_sessao, obter_sessao_via_api  # noqa: E402
+from apoio_sessao import URL_API, _post_json, criar_video_teste, email_unico, gravar_sessao, montar_sessao, obter_sessao_via_api  # noqa: E402
 
 
-# F4 (tarifação + pagamento simulado). Exige frontend, Backend e os dados de demonstração
-# (vídeos de 5 min). Usuário novo a cada rodada: o consumo começa vazio. As visualizações vão
+# F4 (tarifação + pagamento simulado). Exige frontend, Backend e o administrador de demonstração,
+# que cria dois vídeos de 5 min só de cadastro para o teste (removidos no fim). Usuário novo a cada rodada: o consumo começa vazio. As visualizações vão
 # pela rota que o Finds usa (POST /historico/visualizacoes); a caixa de saída é conferida
 # como o usuário de demonstração, que é administrador do sistema.
 URL_APP = os.environ.get("URL_APP", "http://localhost:5173")
-COMPLETO, PARCIAL = "demo-5min-1", "demo-5min-6"
 
 
 def api(sessao, metodo, caminho, corpo=None):
@@ -42,6 +41,8 @@ class TestFaturas(unittest.TestCase):
             "name": "Teste Faturas", "email": self.email, "password": "senha12345"})
         self.assertEqual(status, 201)
         self.sessao = montar_sessao(resposta)
+        self.completo = criar_video_teste(self, "sports")["id"]
+        self.parcial = criar_video_teste(self, "tips")["id"]
 
         options = webdriver.ChromeOptions()
         options.add_argument("--window-size=1920,1080")
@@ -61,22 +62,22 @@ class TestFaturas(unittest.TestCase):
 
     def test_assiste_fecha_paga_por_pix_e_envia_por_email(self):
         titulos = {v["id"]: v["title"] for v in api(self.sessao, "GET", "/videos")}
-        for video_id, segundos in ((COMPLETO, 300), (PARCIAL, 60)):
+        for video_id, segundos in ((self.completo, 300), (self.parcial, 60)):
             api(self.sessao, "POST", "/historico/visualizacoes", {"findId": video_id, "seconds": segundos})
         previa = api(self.sessao, "GET", "/cobranca/consumo")
         self.assertEqual([(i["videoId"], i["classe"]) for i in previa["itens"]],
-                         [(COMPLETO, "completo"), (PARCIAL, "parcial")])
+                         [(self.completo, "completo"), (self.parcial, "parcial")])
 
         self.driver.get(f"{URL_APP}/profile/faturas")
         self.wait.until(EC.text_to_be_present_in_element(
-            (By.CSS_SELECTOR, '[aria-label="Consumo em aberto"]'), titulos[COMPLETO]))
+            (By.CSS_SELECTOR, '[aria-label="Consumo em aberto"]'), titulos[self.completo]))
         self.botao("Fechar fatura").click()
         self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, 'section[aria-label^="Fatura "]')))
 
         [resumo] = api(self.sessao, "GET", "/cobranca/faturas")
         fatura = api(self.sessao, "GET", f"/cobranca/faturas/{resumo['id']}")
         detalhe = self.regiao(f"Fatura {fatura['competencia']}")
-        for trecho in (titulos[COMPLETO], titulos[PARCIAL], "completo", "parcial", "Pendente",
+        for trecho in (titulos[self.completo], titulos[self.parcial], "completo", "parcial", "Pendente",
                        fatura["boleto"]["linhaDigitavel"], fatura["pix"]["payload"]):
             self.assertIn(trecho, detalhe.text)
         qr = self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, 'img[alt="QR code PIX"]')))
@@ -95,7 +96,7 @@ class TestFaturas(unittest.TestCase):
         self.assertEqual(sorted(e["assunto"].split(" ")[0] for e in meus), ["Fatura", "Recibo"])
         self.assertTrue(all(e["para"] == self.email for e in meus))
         enviado = next(e for e in meus if e["assunto"].startswith("Fatura"))
-        for trecho in (titulos[COMPLETO], fatura["boleto"]["linhaDigitavel"], fatura["pix"]["payload"], "<svg"):
+        for trecho in (titulos[self.completo], fatura["boleto"]["linhaDigitavel"], fatura["pix"]["payload"], "<svg"):
             self.assertIn(trecho, enviado["corpo"])
 
 

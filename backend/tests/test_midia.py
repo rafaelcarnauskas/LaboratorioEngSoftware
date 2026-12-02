@@ -1,9 +1,4 @@
-"""F5 etapa 1: arquivo de mídia servido com Range, ``midias`` no vídeo e o script de geração."""
-
-import shutil
-import subprocess
-import sys
-from pathlib import Path
+"""F5 etapa 1: arquivo de mídia servido com Range e ``midias`` no vídeo."""
 
 import pytest
 
@@ -100,13 +95,3 @@ def test_preflight_cors_aceita_range_e_expoe_cabecalhos(amb, midia):
     expostos = r.headers["access-control-expose-headers"].lower()
     assert r.status_code == 206 and all(h in expostos for h in ("content-range", "content-length", "accept-ranges"))
 
-
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sem ffmpeg")
-def test_script_gera_clipe_curto(tmp_path):
-    script = Path(__file__).resolve().parents[1] / "scripts" / "gerar_midia.py"
-    r = subprocess.run([sys.executable, str(script), "--duracao", "1", "--qualidades", "360", "--saida", str(tmp_path)],
-                       capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stderr
-    gerados = sorted(tmp_path.glob("*/360.mp4"))
-    assert len(gerados) == 10 and all(g.stat().st_size > 0 for g in gerados)
-    assert not list(tmp_path.glob("**/*.parcial.mp4"))

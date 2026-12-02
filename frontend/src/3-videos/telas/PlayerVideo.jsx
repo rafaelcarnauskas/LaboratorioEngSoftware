@@ -31,7 +31,11 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
   const disponiveis = find.midias.map((m) => m.q)
   const [manual, setManual] = useState(lerPreferencia)
   const [medicao, setMedicao] = useState({ pronta: false, mbps: null })
-  const [oferta, setOferta] = useState(null) // segundos para "Continuar de…"
+  // "Continuar de…": posição salva × duração atual (a duração pode chegar depois, com o catálogo).
+  const [posicaoSalva, setPosicaoSalva] = useState(null)
+  const [ofertaFechada, setOfertaFechada] = useState(false)
+  const oferta = !ofertaFechada && posicaoSalva !== null && deveOferecerRetomada(posicaoSalva, find.duration)
+    ? posicaoSalva : null
   const reproducao = useRef({ ultimo: null, total: 0 })
   // Troca de qualidade (manual ou Auto depois da medição) recarrega o arquivo: volta ao mesmo ponto.
   const estado = useRef({ src: null, tempo: 0, tocando: false })
@@ -60,11 +64,17 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
     if (!ativo || !apiAtiva || posicaoBuscada.current) return
     posicaoBuscada.current = true
     let vivo = true
+    let concluida = false
     carregarPosicao(find.id).then((p) => {
-      if (vivo && p && deveOferecerRetomada(p.segundos, find.duration)) setOferta(p.segundos)
-    }, () => {})
-    return () => { vivo = false }
-  }, [ativo, find.id, find.duration])
+      concluida = true
+      if (vivo && p) setPosicaoSalva(p.segundos)
+    }, () => { concluida = true })
+    // Cancelada antes da resposta (ex.: efeito repetido no StrictMode): a próxima execução busca de novo.
+    return () => {
+      vivo = false
+      if (!concluida) posicaoBuscada.current = false
+    }
+  }, [ativo, find.id])
 
   // Em foco: já está baixado?
   useEffect(() => {
@@ -141,7 +151,7 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
 
   function aoTocar() {
     tocou.current = true
-    setOferta(null)
+    setOfertaFechada(true)
     reproducao.current.ultimo = videoRef.current?.currentTime ?? null
     if (ultimoSalvo.current === 0) ultimoSalvo.current = Date.now()
   }
@@ -153,7 +163,7 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
       reproducao.current.ultimo = oferta
       video.play()?.catch?.(() => {})
     }
-    setOferta(null)
+    setOfertaFechada(true)
   }
 
   return (
@@ -180,7 +190,7 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
         <div className="finds-player-retomar" role="dialog" aria-label="Continuar de onde parou">
           <p>Continuar de {formatarTempo(oferta)}?</p>
           <button type="button" onClick={continuar}>Continuar</button>
-          <button type="button" onClick={() => setOferta(null)}>Do início</button>
+          <button type="button" onClick={() => setOfertaFechada(true)}>Do início</button>
         </div>
       )}
       <div className="finds-player-download">
