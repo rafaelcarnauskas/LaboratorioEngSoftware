@@ -65,7 +65,7 @@ class Configuracao(BaseSettings):
     tarifa_parcial_centavos: int = Field(default=10, ge=0)
     tarifa_completo_centavos: int = Field(default=30, ge=0)
     tarifa_minuto_centavos: int = Field(default=1, ge=0)
-    # Mídia dos vídeos (F5), gerada por scripts/gerar_midia.py: CHOOSEN_MIDIA_DIR.
+    # Mídia dos vídeos enviados pelos usuários (360p/720p + capa): CHOOSEN_MIDIA_DIR.
     midia_dir: Path = BACKEND_DIR / "midia"
     # SMTP opcional da Cobrança: sem host, o e-mail fica só na caixa de saída local.
     smtp_host: str | None = Field(default=None, validation_alias=AliasChoices("CHOOSEN_SMTP_HOST", "SMTP_HOST"))

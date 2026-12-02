@@ -88,7 +88,9 @@
 }
 
 .videos-form h2,
-.videos-form-actions {
+.videos-form-actions,
+.videos-form [role='status'],
+.videos-form [role='alert'] {
   grid-column: 1 / -1;
   margin: 0;
 }
@@ -101,7 +103,8 @@
 }
 
 .videos-form input,
-.videos-form textarea {
+.videos-form textarea,
+.videos-form select {
   padding: 6px 8px;
   border: 1px solid #1d2738;
   border-radius: 6px;
@@ -154,4 +157,34 @@
   margin: 12px 0;
   border-radius: 8px;
   background: #000000;
+}
+
+.videos-drop {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 12px;
+  border: 2px dashed #8fa3c2;
+  border-radius: 10px;
+  color: #f5f7fb;
+  text-align: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.videos-drop.is-over,
+.videos-drop:focus-visible {
+  border-color: #9fe0b8;
+  background: #2d374c;
+}
+
+.videos-drop small {
+  color: #aeb9c9;
+}
+
+.videos-form progress {
+  display: block;
+  width: 100%;
 }

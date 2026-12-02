@@ -11,6 +11,7 @@ import SystemAdmin from '../../2-comunidades/telas/SystemAdmin'
 import MyTimeView from '../../5-historico/telas/MyTime'
 import MinhasAvaliacoes from '../../3-videos/telas/MinhasAvaliacoes'
 import GestaoVideos from '../../3-videos/telas/GestaoVideos'
+import PublicarVideo from '../../3-videos/telas/PublicarVideo'
 import Faturas from '../../6-cobranca/telas/Faturas'
 import MeusDownloads from '../../3-videos/telas/MeusDownloads'
 import MeuPainel from '../../5-historico/telas/MeuPainel'
@@ -32,6 +33,7 @@ const profileRoutes = {
   '/profile/system-admin': { title: 'Administrador do sistema' },
   '/profile/ratings': { title: 'Minhas avaliações' },
   '/profile/videos': { title: 'Gestão de vídeos' },
+  '/profile/publicar': { title: 'Publicar vídeo' },
   '/profile/sign-out': { title: 'Sair' },
 }
 
@@ -133,6 +135,10 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
 
   if (path === '/profile/ratings') {
     return <MinhasAvaliacoes onBack={() => onNavigate('/profile')} />
+  }
+
+  if (path === '/profile/publicar') {
+    return <PublicarVideo onBack={() => onNavigate('/profile')} onCatalogoMudou={onCatalogoMudou} />
   }
 
   if (path === '/profile/videos') {
@@ -326,6 +332,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                     {profile.description.length > 0 && <small className="profile-description">{profile.description}</small>}
                   </div>
                 </div>
+                <ProfileLink className="admin-button" label="＋  Publicar vídeo ↗" onClick={() => onNavigate('/profile/publicar')} />
                 {profile.isCommunityAdmin && (
                   <ProfileLink className="admin-button" label="▣  Administrar comunidades ↗" onClick={() => onNavigate('/profile/admin')} />
                 )}

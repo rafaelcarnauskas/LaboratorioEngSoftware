@@ -1,4 +1,4 @@
-"""Gera a mídia de demonstração (F5) com ffmpeg: ``<saida>/<video_id>/<q>.mp4``.
+"""Gera clipes sintéticos (ffmpeg) para os testes Selenium: ``<saida>/<video_id>/<q>.mp4``.
 
 Uso (na pasta backend): ``python scripts/gerar_midia.py [--duracao 300] [--qualidades 360,720]
 [--saida midia] [--forcar]``. Sem argumentos, gera os 10 ``demo-5min-*`` em 360p e 720p

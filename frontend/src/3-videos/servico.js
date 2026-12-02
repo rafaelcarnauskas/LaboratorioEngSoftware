@@ -71,7 +71,7 @@ export const removerAvaliacao = (id) => chamar(`${caminhoVideo(id)}/avaliacao`, 
 
 export const minhasAvaliacoes = () => chamar('/videos/avaliacoes/minhas')
 
-// Gestão do banco de vídeos (só administrador; 403 para os demais).
+// Gestão do banco de vídeos (administrador; editar/remover também pelo autor do vídeo).
 export const criarVideo = (campos) => chamar('/videos', { method: 'POST', body: campos })
 
 export const editarVideo = (id, campos) => chamar(caminhoVideo(id), { method: 'PATCH', body: campos })
@@ -87,6 +87,35 @@ export function importarVideos(arquivo) {
   return chamar('/videos/importar', { method: 'POST', body: form, prazoMs: PRAZO_ARQUIVO_MS })
 }
 
+// Envio de vídeo por qualquer usuário logado. XHR (e não fetch) para ter o progresso do upload;
+// `aoProgredir(fracao)` vai de 0 a 1 e, no 1, o servidor ainda converte o vídeo.
+export function enviarVideo(arquivo, campos, aoProgredir = () => {}) {
+  const form = new FormData()
+  Object.entries(campos).forEach(([nome, valor]) => { if (valor) form.append(nome, valor) })
+  form.append('arquivo', arquivo)
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${API_URL}/api/v1/videos/enviar`)
+    Object.entries(cabecalhos()).forEach(([nome, valor]) => xhr.setRequestHeader(nome, valor))
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) aoProgredir(e.loaded / e.total) }
+    xhr.onload = () => {
+      let body = null
+      try { body = JSON.parse(xhr.responseText) } catch { /* corpo vazio */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(body)
+      const erro = new Error(mensagemDoErro(body) ?? `Envio respondeu ${xhr.status}`)
+      erro.status = xhr.status
+      reject(erro)
+    }
+    xhr.onerror = () => reject(new Error('Sem conexão com o servidor.'))
+    xhr.send(form)
+  })
+}
+
+export const meusVideos = () => chamar('/videos/meus')
+
+// Caminho do backend (`/api/...`, ex.: capa do vídeo enviado) vira URL absoluta da API.
+const daApi = (caminho) => (typeof caminho === 'string' && caminho.startsWith('/api/') ? `${API_URL}${caminho}` : caminho)
+
 // Vídeo da API → formato de find usado pelas telas. `local` é o find de
 // exemplo com o mesmo id, se existir: dele vêm as imagens importadas quando o
 // caminho do backend não resolve.
@@ -100,7 +129,7 @@ export function paraFind(video, local = null) {
     nicheId: video.nicheId ?? null,
     author,
     avatar: resolverImagem(video.avatar) ?? local?.avatar ?? avatarGerado(author),
-    image: resolverImagem(video.image) ?? local?.image ?? capaGerada(video.title),
+    image: resolverImagem(daApi(video.image)) ?? local?.image ?? capaGerada(video.title),
     caption: video.caption,
     likes: video.likes,
     commentCount: video.commentCount,

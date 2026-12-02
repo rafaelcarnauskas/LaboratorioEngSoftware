@@ -8,7 +8,8 @@
   pelo Histórico. Vídeos nunca chama o Histórico direto.
 - Avaliações (nota 1 a 5) ficam só aqui; média e total saem no ``Video``.
 - Gestão do catálogo (criar, editar, remover, importar, exportar) é do administrador;
-  a checagem de permissão fica na rota.
+  qualquer usuário publica vídeo por envio e edita/remove os próprios. A checagem de
+  permissão fica na rota.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import io
 import json
 import logging
 import re
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -87,6 +89,7 @@ CAMPOS_ARQUIVO = {
 }
 MAX_IMPORTACAO_BYTES = 2 * 1024 * 1024
 MAX_IMPORTACAO_REGISTROS = 1000
+MAX_ENVIO_BYTES = 1024**3  # 1 GB por vídeo enviado
 _OBRIGATORIAS = {"titulo", "categoria", "duracao_segundos", "comunidade_id"}
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_DURACAO = 86400
@@ -193,6 +196,26 @@ class VideoService:
             if linha is None or linha.status != "publicado":
                 raise VideoNotFoundError(video_id)
             return self._montar(sessao, [linha], usuario_id)[0]
+
+    def meus_videos(self, autor_id: str) -> list[Video]:
+        """Vídeos publicados do autor, mais recentes primeiro."""
+        consulta = (select(VideoTabela).where(VideoTabela.status == "publicado", VideoTabela.autor_id == autor_id)
+                    .order_by(VideoTabela.publicado_em.desc(), VideoTabela.id))
+        with self._fabrica() as sessao:
+            return self._montar(sessao, list(sessao.scalars(consulta)), autor_id)
+
+    def autor_de(self, video_id: str) -> str:
+        linha = self._existe(video_id)
+        if linha is None or linha.status == "removido":
+            raise VideoNotFoundError(video_id)
+        return linha.autor_id
+
+    def arquivo_capa(self, video_id: str) -> Path:
+        self.get_video(video_id)  # só vídeo publicado
+        caminho = midia.capa(self.midia_dir, video_id) if self.midia_dir else None
+        if caminho is None:
+            raise VideoNotFoundError(video_id)
+        return caminho
 
     def arquivo_midia(self, video_id: str, q: int) -> Path:
         """Arquivo de um vídeo publicado; VideoNotFoundError se removido, rascunho ou sem arquivo."""
@@ -465,6 +488,29 @@ class VideoService:
             d["id"] = uuid4().hex
         self._gravar(d, criar=True)
         return self.get_video(d["id"])
+
+    def publicar_envio(self, origem: Path, dados: dict, autor_id: str) -> Video:
+        """Vídeo enviado por um usuário: converte, grava em MIDIA_DIR e publica com ele como autor.
+
+        A duração vem do arquivo, não do formulário. Se algo falha, nada fica no disco nem no banco.
+        """
+        if self.midia_dir is None:
+            raise ValueError("Envio de vídeo indisponível: pasta de mídia não configurada.")
+        duracao, altura = midia.sondar(origem)
+        video_id = uuid4().hex
+        d = self._validar({**dados, "id": video_id, "autor_id": autor_id, "duracao_segundos": duracao,
+                           "thumbnail_url": f"/api/v1/videos/{video_id}/capa", "midia_url": None,
+                           "publicado_em": None})
+        provisoria, final = self.midia_dir / f".envio-{video_id}", self.midia_dir / video_id
+        try:
+            midia.converter(origem, provisoria, altura, duracao)
+            provisoria.rename(final)
+            self._gravar(d, criar=True)
+        except BaseException:
+            shutil.rmtree(provisoria, ignore_errors=True)
+            shutil.rmtree(final, ignore_errors=True)
+            raise
+        return self.get_video(video_id)
 
     def atualizar_video(self, video_id: str, parcial: dict) -> Video:
         atual = self._existe(video_id)
