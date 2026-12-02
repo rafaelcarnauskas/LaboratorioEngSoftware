@@ -141,11 +141,13 @@ Para ver o SQL sem conectar, acrescente `--sql` a qualquer comando `alembic`.
 
 ### Deploy (Render)
 
-O comando de start do Render fica no painel, fora do repositório. Ele precisa rodar as migrations antes de subir o servidor:
+O serviço usa `backend/Dockerfile` (Runtime **Docker**, Root Directory `backend`, Docker Command vazio). A imagem traz o ffmpeg e, ao subir, roda as migrations antes do servidor:
 
 ```bash
 python -m app.db.migrar && uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
+
+Para os vídeos enviados sobreviverem a deploys e reinícios, monte um disco persistente (ex.: `/var/data`) e defina `CHOOSEN_MIDIA_DIR=/var/data/midia`.
 
 Configure no Render as URLs dos seis bancos (ou os schemas, como acima). Sem elas, os outros serviços usam arquivos SQLite no disco do Render, que é apagado a cada deploy.
 
