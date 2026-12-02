@@ -14,7 +14,7 @@ _PASTA_SELENIUM = str(Path(__file__).resolve().parent)
 if _PASTA_SELENIUM not in sys.path:
     sys.path.insert(0, _PASTA_SELENIUM)
 
-from apoio_sessao import URL_API, email_unico  # noqa: E402
+from apoio_sessao import URL_API, criar_video_teste, email_unico  # noqa: E402
 
 
 # F6 (slide, item 1): dois usuários ao mesmo tempo, em dois navegadores. Cadastro pela tela com
@@ -65,13 +65,14 @@ class TestDoisUsuarios(unittest.TestCase):
         bruno, espera_bruno = self.navegador()
         token_ana = self.cadastrar(ana, espera_ana, "Ana", "aprender")
         token_bruno = self.cadastrar(bruno, espera_bruno, "Bruno", "entreter")
+        dica, humor, fofo = (criar_video_teste(self, c)["id"] for c in ("tips", "humor", "cute"))
 
-        self.api(token_ana, "POST", "/historico/visualizacoes", {"findId": "demo-5min-6", "seconds": 300})
-        self.api(token_ana, "PUT", "/videos/demo-5min-6/avaliacao", {"nota": 5, "comentario": "ótima dica"})
-        for video_id, segundos in (("demo-5min-10", 300), ("demo-5min-4", 60)):
+        self.api(token_ana, "POST", "/historico/visualizacoes", {"findId": dica, "seconds": 300})
+        self.api(token_ana, "PUT", f"/videos/{dica}/avaliacao", {"nota": 5, "comentario": "ótima dica"})
+        for video_id, segundos in ((humor, 300), (fofo, 60)):
             self.api(token_bruno, "POST", "/historico/visualizacoes", {"findId": video_id, "seconds": segundos})
-        self.api(token_bruno, "PUT", "/videos/demo-5min-10/avaliacao", {"nota": 4})
-        self.api(token_bruno, "PUT", "/videos/demo-5min-4/avaliacao", {"nota": 2})
+        self.api(token_bruno, "PUT", f"/videos/{humor}/avaliacao", {"nota": 4})
+        self.api(token_bruno, "PUT", f"/videos/{fofo}/avaliacao", {"nota": 2})
 
         p_ana, p_bruno = self.painel(ana, espera_ana), self.painel(bruno, espera_bruno)
         self.assertIn("Aprender algo rápido", p_ana["Objetivo"])

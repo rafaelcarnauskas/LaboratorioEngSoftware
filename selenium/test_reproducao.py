@@ -1,16 +1,8 @@
 """F5 (reprodução): tocar on-line, continuar de onde parou, baixar e tocar off-line, fila de visualizações.
 
-Exige frontend, Backend com mídia e os dados de demonstração. Para não depender dos arquivos de
-5 min (~250 MB), suba o Backend com clipes curtos numa pasta de teste:
-
-    cd backend
-    python scripts/gerar_midia.py --duracao 10 --qualidades 360,720 --saida /tmp/midia-teste
-    CHOOSEN_ENV=development CHOOSEN_MIDIA_DIR=/tmp/midia-teste uvicorn app.main:app --port 8000
-
-Clipes de 10 s, mas a duração do catálogo segue os 300 s do seed: por isso "Continuar de" aparece.
-Clipes de 10 s (e não de 5): o aviso "Continuar de mm:ss?" só aparece para posição ≥ 5 s, então
-o vídeo precisa passar disso antes de pausar. A duração no banco continua 300 s, e é ela que
-decide a janela do aviso. Usuário novo a cada teste: histórico, posições e downloads começam vazios.
+Exige frontend e Backend com ffmpeg. Cada teste cadastra um usuário novo, que publica um clipe de
+30 s pelo envio (``POST /videos/enviar``) e o remove no fim. "Continuar de mm:ss?" aparece para
+posição entre 5 s e a duração menos 10 s.
 """
 
 import json
@@ -30,11 +22,9 @@ _PASTA_SELENIUM = str(Path(__file__).resolve().parent)
 if _PASTA_SELENIUM not in sys.path:
     sys.path.insert(0, _PASTA_SELENIUM)
 
-from apoio_sessao import URL_API, _post_json, email_unico, gravar_sessao, montar_sessao  # noqa: E402
+from apoio_sessao import URL_API, _post_json, email_unico, enviar_clipe_teste, gravar_sessao, montar_sessao  # noqa: E402
 
 URL_APP = os.environ.get("URL_APP", "http://localhost:5173")
-VIDEO = "demo-5min-1"
-CARD = f'[data-find-id="{VIDEO}"]'
 
 
 class TestReproducao(unittest.TestCase):
@@ -43,6 +33,8 @@ class TestReproducao(unittest.TestCase):
             "name": "Teste Reprodução", "email": email_unico("play"), "password": "senha12345"})
         self.assertEqual(status, 201)
         self.sessao = montar_sessao(resposta)
+        self.video_id = enviar_clipe_teste(self, self.sessao["token"])["id"]
+        self.card = f'[data-find-id="{self.video_id}"]'
 
         options = webdriver.ChromeOptions()
         options.add_argument("--window-size=1920,1080")
@@ -84,8 +76,8 @@ class TestReproducao(unittest.TestCase):
 
     def abrir_video(self):
         """Link direto para o vídeo: o card pedido entra em foco e o player pré-carrega só ele."""
-        self.driver.get(f"{URL_APP}/?tela=finds&comunidade=poli-usp&find={VIDEO}")
-        video = self.wait.until(lambda d: d.find_element(By.CSS_SELECTOR, f"{CARD} video[preload='metadata']"))
+        self.driver.get(f"{URL_APP}/?tela=finds&comunidade=poli-usp&find={self.video_id}")
+        video = self.wait.until(lambda d: d.find_element(By.CSS_SELECTOR, f"{self.card} video[preload='metadata']"))
         self.wait.until(lambda d: video.get_attribute("src"))  # Auto: src depois da medição de banda
         ativos = self.driver.find_elements(By.CSS_SELECTOR, "[data-find-id] video[preload='metadata']")
         self.assertEqual(len(ativos), 1, "só o vídeo em foco pré-carrega")
@@ -103,14 +95,14 @@ class TestReproducao(unittest.TestCase):
         self.driver.execute_script("arguments[0].currentTime = 6", video)
         self.wait.until(lambda d: self.tempo(video) > 6.5)
         self.driver.execute_script("arguments[0].pause()", video)
-        self.wait.until(lambda d: (self.api(f"/historico/posicoes/{VIDEO}") or {}).get("segundos", 0) >= 6)
-        salvo = self.api(f"/historico/posicoes/{VIDEO}")["segundos"]
+        self.wait.until(lambda d: (self.api(f"/historico/posicoes/{self.video_id}") or {}).get("segundos", 0) >= 6)
+        salvo = self.api(f"/historico/posicoes/{self.video_id}")["segundos"]
 
         self.driver.refresh()
         aviso = self.wait.until(EC.visibility_of_element_located(
-            (By.CSS_SELECTOR, f'{CARD} [aria-label="Continuar de onde parou"]')))
+            (By.CSS_SELECTOR, f'{self.card} [aria-label="Continuar de onde parou"]')))
         self.assertEqual(aviso.find_element(By.TAG_NAME, "p").text, f"Continuar de 00:{salvo:02d}?")
-        video = self.driver.find_element(By.CSS_SELECTOR, f"{CARD} video")
+        video = self.driver.find_element(By.CSS_SELECTOR, f"{self.card} video")
         self.driver.execute_script("arguments[0].muted = true", video)
         aviso.find_element(By.XPATH, ".//button[normalize-space()='Continuar']").click()
         self.wait.until(lambda d: self.tempo(video) >= salvo)
@@ -118,7 +110,7 @@ class TestReproducao(unittest.TestCase):
     def test_baixa_toca_offline_e_envia_a_fila_ao_voltar(self):
         alvo = self.driver
         self.abrir_video()
-        card = alvo.find_element(By.CSS_SELECTOR, CARD)
+        card = alvo.find_element(By.CSS_SELECTOR, self.card)
         card.find_element(By.XPATH, ".//button[normalize-space()='Baixar (360p)']").click()
         self.wait.until(lambda d: card.find_elements(By.XPATH, ".//button[normalize-space()='Baixado ✓']"))
 
@@ -138,14 +130,14 @@ class TestReproducao(unittest.TestCase):
         chave = f"choosen.fila-offline.v1.{self.sessao['user']['id']}"
         self.wait.until(lambda d: json.loads(d.execute_script("return localStorage.getItem(arguments[0])", chave) or "[]"))
         fila = json.loads(alvo.execute_script("return localStorage.getItem(arguments[0])", chave))
-        self.assertEqual([item["findId"] for item in fila], [VIDEO])
+        self.assertEqual([item["findId"] for item in fila], [self.video_id])
         segundos = fila[0]["seconds"]
 
         self.rede(False)
         self.wait.until(lambda d: self.faixa() == "Conexão restabelecida — 1 visualização enviada.")
         self.assertIsNone(alvo.execute_script("return localStorage.getItem(arguments[0])", chave))
         recentes = self.api("/historico/recentes?limite=10")
-        self.assertEqual([(v["findId"], v["seconds"]) for v in recentes if v["findId"] == VIDEO], [(VIDEO, segundos)])
+        self.assertEqual([(v["findId"], v["seconds"]) for v in recentes if v["findId"] == self.video_id], [(self.video_id, segundos)])
 
 
 if __name__ == "__main__":

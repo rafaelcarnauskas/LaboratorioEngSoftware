@@ -132,3 +132,54 @@ def entrar_via_api(driver, url_app, email=EMAIL_DEMONSTRACAO, senha=SENHA_DEMONS
 def email_unico(prefixo="ana", dominio="email.com"):
     """E-mail novo a cada chamada (ex.: `ana.1a2b3c4d@email.com`), para cadastros repetíveis."""
     return f"{prefixo}.{uuid4().hex[:8]}@{dominio}"
+
+
+# --- vídeos de teste -----------------------------------------------------------------
+# Cada teste cria os vídeos de que precisa e os remove no fim: o catálogo não guarda
+# vídeo sintético nenhum.
+
+def _api(metodo, caminho, token, corpo=None, tipo="application/json"):
+    dados = corpo if isinstance(corpo, bytes) or corpo is None else json.dumps(corpo).encode()
+    pedido = urllib.request.Request(URL_API.rstrip("/") + caminho, data=dados, method=metodo,
+                                    headers={"Authorization": f"Bearer {token}", "Content-Type": tipo})
+    with urllib.request.urlopen(pedido, timeout=120) as resposta:
+        return _ler_json(resposta.read())
+
+
+def criar_video_teste(caso, categoria, duracao=300, comunidade="poli-usp"):
+    """Vídeo só de cadastro (sem arquivo), criado pelo administrador de demonstração.
+
+    Removido no fim do teste (``caso.addCleanup``). Devolve o vídeo da API.
+    """
+    token = obter_sessao_via_api()["token"]
+    video_id = f"teste-{uuid4().hex[:10]}"
+    video = _api("POST", "/videos", token, {
+        "id": video_id, "title": f"Teste {categoria} {video_id[-4:]}", "category": categoria,
+        "duration": duracao, "communityId": comunidade})
+    caso.addCleanup(_api, "DELETE", f"/videos/{video_id}", token)
+    return video
+
+
+def enviar_clipe_teste(caso, token, segundos=30, comunidade="poli-usp", categoria="sports"):
+    """Gera um clipe com ffmpeg e o publica por ``POST /videos/enviar``; removido no fim do teste."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    pasta = tempfile.TemporaryDirectory()
+    caso.addCleanup(pasta.cleanup)
+    clipe = Path(pasta.name) / "clipe.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=1280x720:d={segundos}",
+                    "-f", "lavfi", "-i", f"sine=d={segundos}", "-shortest", "-c:v", "libx264", "-c:a", "aac",
+                    str(clipe)], check=True)
+    fronteira = uuid4().hex
+    partes = []
+    for nome, valor in (("title", f"Clipe de teste {fronteira[:4]}"), ("category", categoria),
+                        ("communityId", comunidade)):
+        partes.append(f'--{fronteira}\r\nContent-Disposition: form-data; name="{nome}"\r\n\r\n{valor}\r\n'.encode())
+    partes.append(f'--{fronteira}\r\nContent-Disposition: form-data; name="arquivo"; filename="clipe.mp4"\r\n'
+                  f'Content-Type: video/mp4\r\n\r\n'.encode() + clipe.read_bytes() + b"\r\n")
+    partes.append(f"--{fronteira}--\r\n".encode())
+    video = _api("POST", "/videos/enviar", token, b"".join(partes), f"multipart/form-data; boundary={fronteira}")
+    caso.addCleanup(_api, "DELETE", f"/videos/{video['id']}", token)
+    return video
