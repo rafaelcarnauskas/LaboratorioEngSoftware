@@ -6,8 +6,8 @@ qualidade conhecida viram caminho, e o caminho final tem de ficar dentro da past
 
 from __future__ import annotations
 
-import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -48,20 +48,27 @@ class MidiaInvalidaError(ValueError):
     """O arquivo enviado não é um vídeo que o ffmpeg consiga ler."""
 
 
+def _exe() -> str:
+    # ffmpeg do sistema; sem ele (Render grátis), o binário que vem no pacote imageio-ffmpeg.
+    if exe := shutil.which("ffmpeg"):
+        return exe
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
 def sondar(origem: Path) -> tuple[int, int]:
     """(duração em segundos, altura) do vídeo; MidiaInvalidaError se não houver faixa de vídeo."""
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height:format=duration",
-         "-of", "json", str(origem)], capture_output=True, text=True, timeout=60)
-    try:
-        dados = json.loads(r.stdout or "{}")
-        altura = int(dados["streams"][0]["height"])
-        duracao = round(float(dados["format"]["duration"]))
-    except (KeyError, IndexError, TypeError, ValueError):
-        raise MidiaInvalidaError("O arquivo não é um vídeo válido.") from None
-    if duracao < 1:
+    saida = subprocess.run([_exe(), "-hide_banner", "-i", str(origem)],
+                           capture_output=True, text=True, timeout=60).stderr
+    duracao = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", saida)
+    video = re.search(r"Stream #.*?Video:.*?, (\d{2,5})x(\d{2,5})", saida)
+    if not duracao or not video:
+        raise MidiaInvalidaError("O arquivo não é um vídeo válido.")
+    h, m, seg = duracao.groups()
+    segundos = round(int(h) * 3600 + int(m) * 60 + float(seg))
+    if segundos < 1:
         raise MidiaInvalidaError("O vídeo precisa ter pelo menos 1 segundo.")
-    return duracao, altura
+    return segundos, int(video.group(2))
 
 
 def converter(origem: Path, destino: Path, altura: int, duracao: int) -> None:
@@ -77,6 +84,6 @@ def converter(origem: Path, destino: Path, altura: int, duracao: int) -> None:
 
 
 def _ffmpeg(argumentos: list[str]) -> None:
-    r = subprocess.run(["ffmpeg", "-y", "-v", "error", *argumentos], capture_output=True, text=True)
+    r = subprocess.run([_exe(), "-y", "-v", "error", *argumentos], capture_output=True, text=True)
     if r.returncode != 0:
         raise MidiaInvalidaError("Não foi possível converter o vídeo.")

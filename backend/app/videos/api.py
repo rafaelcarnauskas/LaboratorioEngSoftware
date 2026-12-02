@@ -274,7 +274,7 @@ def create_router(
 
     @router.post("/enviar", response_model=VideoResponse, status_code=201, name="enviar_video")
     async def upload(request: Request, user: Any = Depends(current_user_dependency)) -> Video:
-        # Qualquer usuário logado publica; a duração sai do próprio arquivo (ffprobe).
+        # Qualquer usuário logado publica; a duração sai do próprio arquivo (ffmpeg).
         declarado = request.headers.get("content-length", "")
         if not declarado.isdigit():
             raise HTTPException(status_code=411, detail="Envie o vídeo com Content-Length.")

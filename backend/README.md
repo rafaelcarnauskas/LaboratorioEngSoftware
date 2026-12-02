@@ -201,7 +201,7 @@ Só para `isSystemAdmin` (os demais recebem 403): `POST/PATCH/DELETE /api/v1/vid
 
 ## Mídia dos vídeos (reprodução)
 
-Os vídeos são publicados pelos próprios usuários (Perfil → Publicar vídeo, `POST /api/v1/videos/enviar`, multipart com `arquivo`, `title`, `caption`, `category`, `communityId`, `nicheId`). O servidor precisa de **ffmpeg**: lê a duração com `ffprobe` e grava, fora do git, `backend/midia/<video_id>/360.mp4`, `720.mp4` (se a origem tiver ≥ 720 linhas) e `capa.jpg` (`CHOOSEN_MIDIA_DIR` muda a pasta; no Render, use disco persistente). O autor edita e remove os seus (`PATCH`/`DELETE /videos/{id}`); `GET /videos/meus` lista os dele.
+Os vídeos são publicados pelos próprios usuários (Perfil → Publicar vídeo, `POST /api/v1/videos/enviar`, multipart com `arquivo`, `title`, `caption`, `category`, `communityId`, `nicheId`). A conversão usa o ffmpeg do sistema ou, sem ele (Render grátis), o que vem no pacote `imageio-ffmpeg`: lê a duração do arquivo e grava, fora do git, `backend/midia/<video_id>/360.mp4`, `720.mp4` (se a origem tiver ≥ 720 linhas) e `capa.jpg` (`CHOOSEN_MIDIA_DIR` muda a pasta; no Render, use disco persistente). O autor edita e remove os seus (`PATCH`/`DELETE /videos/{id}`); `GET /videos/meus` lista os dele.
 
 `GET /api/v1/videos/{id}/midia?q=360|720` é pública (só vídeo publicado), aceita `Range` (206/416) e, com `download=1`, vem como anexo. `GET /videos` traz `midias: [{q, url, kbps}]` com as qualidades que existem no disco.
 

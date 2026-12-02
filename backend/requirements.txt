@@ -14,3 +14,5 @@ psycopg[binary]==3.3.6
 tzdata==2026.5
 # QR code do PIX (SVG) da Cobrança.
 segno==1.6.1
+# ffmpeg embutido para converter os vídeos enviados onde não há ffmpeg no sistema (Render).
+imageio-ffmpeg==0.8.2
