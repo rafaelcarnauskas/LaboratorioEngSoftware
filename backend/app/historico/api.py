@@ -159,6 +159,7 @@ class VideoRecomendado(BaseModel):
     totalAvaliacoes: int = 0
     minhaAvaliacao: int | None = None
     meuComentario: str | None = None
+    minhaCurtida: bool = False
     midias: list[dict] = []  # o Histórico não vê os arquivos; o front usa os do catálogo
     publishedAt: str
     categoryPoints: int

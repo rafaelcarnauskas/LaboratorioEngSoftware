@@ -28,9 +28,21 @@ export function aplicarAvaliacao(video) {
   })
 }
 
+// Aplica no catálogo o Video devolvido por curtir/descurtir/comentar: quem abrir o
+// vídeo de novo (sem recarregar a página) vê os números do servidor.
+export function aplicarInteracao(video) {
+  const find = findsById.get(video?.id)
+  if (!find) return
+  Object.assign(find, {
+    likes: video.likes ?? find.likes,
+    commentCount: video.commentCount ?? find.commentCount,
+    minhaCurtida: video.minhaCurtida ?? false,
+  })
+}
+
 // Ao sair: a nota do usuário anterior não pode sobrar no catálogo.
 export function limparMinhasAvaliacoes() {
-  for (const find of finds) Object.assign(find, { minhaAvaliacao: null, meuComentario: null })
+  for (const find of finds) Object.assign(find, { minhaAvaliacao: null, meuComentario: null, minhaCurtida: false })
 }
 
 // Eventos cujo find saiu do catálogo são descartados na exibição, mas

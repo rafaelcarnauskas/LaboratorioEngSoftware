@@ -77,6 +77,10 @@ export const minhasAvaliacoes = () => chamar('/videos/avaliacoes/minhas')
 export const listarComentarios = (id) => chamar(`${caminhoVideo(id)}/comentarios`)
 export const comentarVideo = (id, texto) => chamar(`${caminhoVideo(id)}/comentarios`, { method: 'POST', body: { text: texto }, prazoMs: PRAZO_CATALOGO_MS })
 
+// Curtida do usuário logado; as duas devolvem o vídeo com `likes` e `minhaCurtida` atuais.
+export const curtirVideo = (id) => chamar(`${caminhoVideo(id)}/curtida`, { method: 'PUT', prazoMs: PRAZO_CATALOGO_MS })
+export const descurtirVideo = (id) => chamar(`${caminhoVideo(id)}/curtida`, { method: 'DELETE', prazoMs: PRAZO_CATALOGO_MS })
+
 // Nos testes de unidade não há back: o painel de comentários funciona só na memória.
 export const comentariosNaApi = import.meta.env.MODE !== 'test'
 
@@ -151,6 +155,7 @@ export function paraFind(video, local = null) {
     totalAvaliacoes: video.totalAvaliacoes ?? 0,
     minhaAvaliacao: video.minhaAvaliacao ?? null,
     meuComentario: video.meuComentario ?? null,
+    minhaCurtida: video.minhaCurtida ?? false,
   }
 }
 

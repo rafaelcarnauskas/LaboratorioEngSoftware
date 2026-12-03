@@ -70,6 +70,7 @@ class VideoResponse(BaseModel):
     total_avaliacoes: int
     minha_avaliacao: int | None
     meu_comentario: str | None
+    minha_curtida: bool = False
     midias: list[MidiaResponse] = []  # F5; com arquivo, tem precedência sobre media_url
 
 
