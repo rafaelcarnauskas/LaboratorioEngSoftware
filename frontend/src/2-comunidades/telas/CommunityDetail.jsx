@@ -21,7 +21,7 @@ export default function CommunityDetail({
   const selected = new Set(selectedNiches)
 
   return (
-    <div className="community-detail">
+    <div className={`community-detail community-detail--${community.tone}`}>
       <button className="community-detail-back" type="button" onClick={onBack}>
         ← Voltar
       </button>

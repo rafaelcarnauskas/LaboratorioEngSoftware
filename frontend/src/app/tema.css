@@ -1,0 +1,332 @@
+/* Camada visual comum do Choosen.
+   Cada tela nasceu com o próprio cabeçalho, botão de voltar e cartão, e os
+   tamanhos tinham divergido (títulos de 1,45 a 2,7 rem, rótulos dourados em
+   umas telas e cinza em outras). Este arquivo é importado por último em
+   App.jsx e alinha esses elementos repetidos ao padrão de Buscar e Listas.
+   As cores são as da identidade (variáveis em index.css). */
+
+/* --- Área de conteúdo ---------------------------------------------------- */
+
+.home-main,
+.profile-main,
+.profile-subpage,
+.community-view,
+.community-detail,
+.search-view,
+.lists-view,
+.history-view,
+.my-time-view {
+  margin: 0;
+  padding: 40px 32px 72px;
+  animation: tema-entrada 260ms ease both;
+}
+
+.home-main,
+.profile-main,
+.community-view,
+.community-detail {
+  width: 100%;
+  max-width: 1080px;
+}
+
+.history-view {
+  width: 100%;
+  max-width: 1000px;
+}
+
+.my-time-view {
+  width: 100%;
+  max-width: 1180px;
+}
+
+@keyframes tema-entrada {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- Cabeçalho de página ------------------------------------------------- */
+
+.profile-eyebrow,
+.community-eyebrow,
+.history-eyebrow,
+.search-heading .search-eyebrow,
+.lists-header .lists-eyebrow,
+.lists-detail-header .lists-eyebrow,
+.system-admin-header .system-admin-eyebrow {
+  display: block;
+  margin: 0 0 8px;
+  color: var(--cor-destaque);
+  font-size: 0.6rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.home-main h1,
+.profile-heading h1,
+.profile-subpage h1,
+.community-view h1,
+.community-detail-header h1,
+.search-heading h1,
+.lists-header h1,
+.lists-detail-header h1,
+.history-header h1,
+.my-time-heading h1,
+.edit-profile-heading h1,
+.change-password-heading h1,
+.notifications-heading h1,
+.whatsapp-heading h1,
+.manage-communities-heading h1,
+.plan-heading h1,
+.group-settings-heading h1,
+.system-admin-header h1 {
+  margin: 0;
+  color: var(--cor-texto);
+  font-size: clamp(1.85rem, 3.1vw, 2.45rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.home-subtitle,
+.community-subtitle,
+.profile-heading > p:last-child,
+.history-header p,
+.my-time-heading p,
+.search-heading > p:last-child,
+.edit-profile-heading p:last-child,
+.change-password-heading p:last-child,
+.notifications-heading p:last-child,
+.whatsapp-heading p:last-child,
+.manage-communities-heading p:last-child,
+.plan-heading p:last-child,
+.group-settings-heading p:last-child,
+.system-admin-header p:not(.system-admin-eyebrow) {
+  max-width: 600px;
+  color: var(--cor-texto-suave);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.home-subtitle,
+.community-subtitle {
+  margin: 10px 0 0;
+}
+
+.profile-heading > p:last-child {
+  margin: 10px 0 28px;
+}
+
+/* --- Voltar --------------------------------------------------------------- */
+
+.profile-back-button,
+.my-time-back,
+.community-detail-back,
+.videos-page .profile-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 24px;
+  padding: 7px 14px 7px 11px;
+  border: 1px solid var(--cor-borda-forte);
+  border-radius: 999px;
+  background: rgba(64, 81, 108, 0.35);
+  color: var(--cor-texto-suave);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--transicao), color var(--transicao), background-color var(--transicao);
+}
+
+.profile-back-button:hover,
+.my-time-back:hover,
+.community-detail-back:hover,
+.community-detail-back:focus-visible,
+.videos-page .profile-back-button:hover {
+  border-color: rgba(242, 184, 68, 0.55);
+  background: rgba(242, 184, 68, 0.08);
+  color: var(--cor-destaque);
+  text-decoration: none;
+}
+
+.system-admin-topbar .profile-back-button {
+  margin: 0;
+}
+
+/* --- Títulos de seção ----------------------------------------------------- */
+
+.home-section h2,
+.home-community-header h2,
+.community-section h2,
+.continue-section h2 {
+  margin: 0 0 14px;
+  color: var(--cor-texto);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.profile-section h2 {
+  margin: 0 0 9px 4px;
+  color: var(--cor-texto-apagado);
+  font-size: 0.56rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+}
+
+.empty-state,
+.community-empty,
+.community-detail-empty {
+  padding: 18px 20px;
+  border: 1px dashed var(--cor-borda-forte);
+  border-radius: var(--raio);
+  background: rgba(64, 81, 108, 0.18);
+  color: var(--cor-texto-suave);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+/* --- Superfícies (cartões e painéis) -------------------------------------- */
+
+.profile-card,
+.profile-actions,
+.edit-profile-card,
+.edit-profile-fields,
+.change-password-fields,
+.notification-panel,
+.manage-community-list,
+.manage-community-panel,
+.manage-community-hero,
+.manage-community-stats,
+.plan-card,
+.plan-cycle,
+.group-panel,
+.group-picker button,
+.time-card,
+.painel-cartao,
+.videos-row,
+.videos-form,
+.videos-report,
+.faturas-detalhe {
+  border: 1px solid var(--cor-borda);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #43546f, #3d4d67);
+  box-shadow: var(--sombra-cartao);
+}
+
+.system-admin-metric,
+.system-admin-panel,
+.system-admin-community-card {
+  border-radius: 14px;
+  box-shadow: var(--sombra-cartao);
+}
+
+.plan-card--featured {
+  border-color: var(--cor-destaque);
+  background: linear-gradient(180deg, #4a5b77, #43536e);
+  box-shadow: 0 0 0 1px rgba(242, 184, 68, 0.25), var(--sombra-elevada);
+}
+
+.plan-card--current {
+  box-shadow: inset 0 0 0 1px rgba(242, 184, 68, 0.22), var(--sombra-cartao);
+}
+
+.whatsapp-status {
+  border-radius: 14px;
+}
+
+/* --- Botões ----------------------------------------------------------------- */
+
+.edit-profile-save,
+.manage-save-button,
+.group-save-button,
+.lists-primary-button,
+.search-primary-button,
+.videos-page .videos-primary,
+.plan-button--current,
+.admin-button {
+  box-shadow: 0 10px 22px -14px rgba(242, 184, 68, 0.9);
+  transition: background-color var(--transicao), transform var(--transicao), box-shadow var(--transicao);
+}
+
+.edit-profile-save:hover,
+.manage-save-button:hover,
+.group-save-button:hover,
+.lists-primary-button:hover,
+.search-primary-button:hover,
+.videos-page .videos-primary:hover {
+  background: var(--cor-destaque-forte);
+  transform: translateY(-1px);
+}
+
+.edit-profile-save,
+.edit-profile-cancel,
+.profile-upload-button,
+.manage-save-button,
+.manage-system-button,
+.group-save-button,
+.group-invite-button,
+.plan-button {
+  border-radius: 10px;
+}
+
+/* --- Campos --------------------------------------------------------------- */
+
+.edit-profile-fields input,
+.edit-profile-fields textarea,
+.change-password-fields input,
+.whatsapp-phone-field input,
+.manage-field input,
+.manage-field textarea,
+.videos-form input,
+.videos-form textarea,
+.videos-form select,
+.group-member-manage select {
+  border-radius: 10px;
+  transition: border-color var(--transicao), box-shadow var(--transicao);
+}
+
+.edit-profile-fields input:focus,
+.edit-profile-fields textarea:focus,
+.change-password-fields input:focus,
+.manage-field input:focus,
+.manage-field textarea:focus,
+.videos-form input:focus,
+.videos-form textarea:focus,
+.videos-form select:focus {
+  border-color: var(--cor-destaque);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(242, 184, 68, 0.14);
+}
+
+/* --- Interruptores ------------------------------------------------------- */
+
+.notification-switch.is-enabled,
+.time-toggle.is-enabled {
+  background: var(--cor-destaque);
+  box-shadow: 0 0 0 3px rgba(242, 184, 68, 0.14);
+}
+
+/* --- Telas pequenas ------------------------------------------------------- */
+
+@media (max-width: 700px) {
+  .home-main,
+  .profile-main,
+  .profile-subpage,
+  .community-view,
+  .community-detail,
+  .search-view,
+  .lists-view,
+  .history-view,
+  .my-time-view {
+    padding: 28px 16px 100px;
+  }
+}

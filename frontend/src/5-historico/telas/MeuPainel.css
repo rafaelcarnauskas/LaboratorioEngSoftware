@@ -1,27 +1,47 @@
+/* Meu painel: cartões independentes. Borda, fundo e sombra vêm de app/tema.css. */
 .painel-grade {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 26px;
 }
 
 .painel-cartao {
-  padding: 12px 14px;
-  border: 1px solid #35445f;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
 }
 
 .painel-cartao h2 {
-  margin: 0 0 8px;
-  font-size: 0.85rem;
+  margin: 0 0 4px;
+  color: #8f9bad;
+  font-size: 0.56rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
-.painel-erro {
+.painel-cartao p {
+  margin: 0;
+  color: #d2d9e4;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.painel-cartao strong {
+  color: #f5f7fb;
+  font-size: 1.05em;
+}
+
+.painel-cartao .painel-erro {
   color: #ffb4a8;
 }
 
 .painel-barras {
-  margin: 8px 0 0;
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -30,12 +50,21 @@
   display: grid;
   grid-template-columns: 5.5rem 1fr 4rem;
   align-items: center;
-  gap: 8px;
-  font-size: 0.7rem;
+  gap: 10px;
+  color: #aeb9c9;
+  font-size: 0.62rem;
+}
+
+.painel-barras li strong {
+  color: #f5f7fb;
+  font-size: 0.62rem;
+  text-align: right;
 }
 
 .painel-barra {
   height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #f2b844 var(--largura), transparent var(--largura));
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, #f2b844 var(--largura), transparent var(--largura)),
+    rgba(174, 185, 201, 0.14);
 }

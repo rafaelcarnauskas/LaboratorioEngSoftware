@@ -12,6 +12,8 @@ import useHistory from '../5-historico/modelo/useHistory'
 import useMyTime from '../5-historico/modelo/useMyTime'
 import { apiAtiva, enviarFilaDoLogado } from '../5-historico/servico'
 import FaixaConexao from './FaixaConexao'
+import Icone from './Icone'
+import logoMark from '../assets/finds/icons/logo-mark.svg'
 import Profile from '../1-autenticacao/telas/Profile'
 import History from '../5-historico/telas/History'
 import Login from '../1-autenticacao/telas/Login'
@@ -36,6 +38,9 @@ import { armazem } from '../3-videos/modelo/downloads'
 import { recentlyWatched } from '../5-historico/modelo/usage'
 import { buildUrl, homeState, parseUrl } from './navigation'
 import './App.css'
+// Camada visual comum (cabeçalhos, superfícies, botões): vem depois de todos os
+// CSS das telas para uniformizar o que cada uma definia do seu jeito.
+import './tema.css'
 
 function getProfilePathFromUrl() {
   return window.location.pathname.startsWith('/profile') ? window.location.pathname : null
@@ -45,12 +50,12 @@ function getProfilePathFromUrl() {
 // `communityOrigin` e dos casos do switch de `renderActiveContent`. `label` é
 // apenas o rótulo exibido, livre para ser traduzido sem afetar a navegação.
 const navigationItems = [
-  { id: 'Home', label: 'Início', icon: '⌂' },
-  { id: 'Search', label: 'Buscar', icon: '⌕' },
-  { id: 'Community', label: 'Comunidades', icon: '◉' },
-  { id: 'Lists', label: 'Listas', icon: '≡' },
-  { id: 'History', label: 'Histórico', icon: '◷' },
-  { id: 'Profile', label: 'Perfil', icon: '♙' },
+  { id: 'Home', label: 'Início', icon: 'inicio' },
+  { id: 'Search', label: 'Buscar', icon: 'buscar' },
+  { id: 'Community', label: 'Comunidades', icon: 'comunidades' },
+  { id: 'Lists', label: 'Listas', icon: 'listas' },
+  { id: 'History', label: 'Histórico', icon: 'historico' },
+  { id: 'Profile', label: 'Perfil', icon: 'perfil' },
 ]
 
 function tabLabel(tabId) {
@@ -520,9 +525,33 @@ function App() {
   return (
     <main className="home-page" aria-label="Aplicativo Choosen">
       <FaixaConexao aoVoltar={apiAtiva ? enviarFilaDoLogado : null} />
-      <aside className="sidebar" aria-label="Navegação principal"><div className="sidebar-brand">CHOOSEN</div><nav className="sidebar-nav">{navigationItems.map((item) => <button className={`sidebar-item${activeTab === item.id ? ' sidebar-item--active' : ''}`} key={item.id} type="button" onClick={() => handleNavigation(item.id)} aria-current={activeTab === item.id ? 'page' : undefined}><span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></button>)}</nav></aside>
+      <aside className="sidebar" aria-label="Navegação principal">
+        <nav className="sidebar-nav">
+          {navigationItems.map((item) => (
+            <button
+              className={`sidebar-item${activeTab === item.id ? ' sidebar-item--active' : ''}`}
+              key={item.id}
+              type="button"
+              onClick={() => handleNavigation(item.id)}
+              aria-current={activeTab === item.id ? 'page' : undefined}
+            >
+              <span className="sidebar-icon" aria-hidden="true"><Icone nome={item.icon} tamanho={19} /></span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <p className="sidebar-tagline">Escolha o que você assiste.</p>
+      </aside>
       <section className="home-content" aria-label={`Conteúdo de ${tabLabel(activeTab)}`}>
-        <header className="top-bar"><div className="top-bar-brand">CHOOSEN</div><button className="notification-button" type="button" aria-label="Notificações">♧</button></header>
+        <header className="top-bar">
+          <div className="top-bar-brand">
+            <img className="top-bar-logo" src={logoMark} alt="" width="30" height="30" />
+            <span>CHOOSEN</span>
+          </div>
+          <button className="notification-button" type="button" aria-label="Notificações">
+            <Icone nome="sino" tamanho={18} />
+          </button>
+        </header>
         {/* Histórico e preferências de tempo não têm tela dona do próprio erro,
             então as falhas de armazenamento aparecem aqui, no mesmo padrão
             visual do erro de listas. */}

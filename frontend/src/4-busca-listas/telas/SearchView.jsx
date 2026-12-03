@@ -1,7 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { communities as communityList } from '../../2-comunidades/modelo/communities'
 import { categoryDefinitions, resolveCategory, searchOnServer, searchVideos } from '../orquestrador'
+import { findsById } from '../../3-videos/modelo/findsIndex'
 import './SearchView.css'
+
+// Foto real do vídeo, quando o catálogo tem uma. Capas geradas (data:) ficam de
+// fora: para esses vídeos a ilustração do cartão funciona melhor.
+function fotoDoVideo(videoId) {
+  const imagem = findsById.get(videoId)?.image
+  return typeof imagem === 'string' && imagem !== '' && !imagem.startsWith('data:') ? imagem : null
+}
 
 function SearchIcon({ name, size = 20 }) {
   const paths = {
@@ -199,11 +207,18 @@ export default function SearchView({ videos, lists, onListsChange, storageError,
         <div className="search-results-grid">
           {results.map((video) => {
             const saved = lists.some((list) => list.videoIds.includes(video.id))
+            const foto = fotoDoVideo(video.id)
             return (
               <article className="search-video-card" key={video.id}>
                 <div className="search-video-art" style={{ '--video-color': video.color }}>
-                  <span className="search-art-orbit" aria-hidden="true" />
-                  <SearchIcon name={video.artwork} size={56} />
+                  {foto ? (
+                    <img className="search-video-photo" src={foto} alt="" loading="lazy" />
+                  ) : (
+                    <>
+                      <span className="search-art-orbit" aria-hidden="true" />
+                      <SearchIcon name={video.artwork} size={56} />
+                    </>
+                  )}
                   <span className="search-video-duration">{video.duration}</span>
                 </div>
                 <div className="search-video-body">

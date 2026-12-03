@@ -16,6 +16,7 @@ import Faturas from '../../6-cobranca/telas/Faturas'
 import MeusDownloads from '../../3-videos/telas/MeusDownloads'
 import MeuPainel from '../../5-historico/telas/MeuPainel'
 import CaixaDeSaida from '../../6-cobranca/telas/CaixaDeSaida'
+import Icone from '../../app/Icone'
 
 const profileRoutes = {
   '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.' },
@@ -332,18 +333,22 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                     {profile.description.length > 0 && <small className="profile-description">{profile.description}</small>}
                   </div>
                 </div>
-                <ProfileLink className="admin-button" label="＋  Publicar vídeo ↗" onClick={() => onNavigate('/profile/publicar')} />
-                {profile.isCommunityAdmin && (
-                  <ProfileLink className="admin-button" label="▣  Administrar comunidades ↗" onClick={() => onNavigate('/profile/admin')} />
-                )}
-                {profile.isSystemAdmin && (
-                  <ProfileLink className="admin-button profile-system-admin-button" label="⚙  Administração do sistema ↗" onClick={() => onNavigate('/profile/system-admin')} />
-                )}
-                {profile.isSystemAdmin && (
-                  <ProfileLink className="admin-button profile-system-admin-button" label="▶  Gestão de vídeos ↗" onClick={() => onNavigate('/profile/videos')} />
-                )}
-                {profile.isSystemAdmin && (
-                  <ProfileLink className="admin-button profile-system-admin-button" label="✉  Caixa de saída ↗" onClick={() => onNavigate('/profile/caixa-de-saida')} />
+                <ProfileLink className="admin-button" icon="publicar" label="Publicar vídeo" onClick={() => onNavigate('/profile/publicar')} />
+                {(profile.isCommunityAdmin || profile.isSystemAdmin) && (
+                  <div className="profile-shortcuts">
+                    {profile.isCommunityAdmin && (
+                      <ProfileLink className="admin-button profile-system-admin-button" icon="comunidades" label="Administrar comunidades" onClick={() => onNavigate('/profile/admin')} />
+                    )}
+                    {profile.isSystemAdmin && (
+                      <ProfileLink className="admin-button profile-system-admin-button" icon="escudo" label="Administração do sistema" onClick={() => onNavigate('/profile/system-admin')} />
+                    )}
+                    {profile.isSystemAdmin && (
+                      <ProfileLink className="admin-button profile-system-admin-button" icon="filme" label="Gestão de vídeos" onClick={() => onNavigate('/profile/videos')} />
+                    )}
+                    {profile.isSystemAdmin && (
+                      <ProfileLink className="admin-button profile-system-admin-button" icon="envelope" label="Caixa de saída" onClick={() => onNavigate('/profile/caixa-de-saida')} />
+                    )}
+                  </div>
                 )}
               </>
             ) : (
@@ -352,32 +357,32 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
           </section>
 
           <ProfileSection id="profile-account" title="CONTA">
-            <ProfileAction icon="♙" label="Editar perfil" onClick={() => onNavigate('/profile/edit')} />
-            <ProfileAction icon="♙" label="Alterar senha" onClick={() => onNavigate('/profile/password')} />
+            <ProfileAction icon="lapis" label="Editar perfil" onClick={() => onNavigate('/profile/edit')} />
+            <ProfileAction icon="cadeado" label="Alterar senha" onClick={() => onNavigate('/profile/password')} />
           </ProfileSection>
 
           <ProfileSection id="profile-system" title="SISTEMA">
-            <ProfileAction className="profile-action--danger" icon="⇥" label="Sair" onClick={handleSignOut} busy={saindo} />
+            <ProfileAction className="profile-action--danger" icon="sair" label="Sair" onClick={handleSignOut} busy={saindo} />
           </ProfileSection>
         </div>
 
         <div className="profile-column">
           <ProfileSection id="profile-usage" title="USO">
-            <ProfileAction icon="◷" label="Meu tempo" onClick={() => onNavigate('/profile/my-time')} />
-            <ProfileAction icon="★" label="Minhas avaliações" onClick={() => onNavigate('/profile/ratings')} />
-            <ProfileAction icon="⤓" label="Meus downloads" onClick={() => onNavigate('/profile/downloads')} />
-            <ProfileAction icon="▦" label="Meu painel" onClick={() => onNavigate('/profile/painel')} />
+            <ProfileAction icon="relogio" label="Meu tempo" onClick={() => onNavigate('/profile/my-time')} />
+            <ProfileAction icon="estrela" label="Minhas avaliações" onClick={() => onNavigate('/profile/ratings')} />
+            <ProfileAction icon="baixar" label="Meus downloads" onClick={() => onNavigate('/profile/downloads')} />
+            <ProfileAction icon="painel" label="Meu painel" onClick={() => onNavigate('/profile/painel')} />
           </ProfileSection>
 
           <ProfileSection id="profile-plan" title="PLANO">
-            <ProfileAction icon="▣" label="Meu plano" onClick={() => onNavigate('/profile/plan')} />
-            <ProfileAction icon="▤" label="Faturas" onClick={() => onNavigate('/profile/faturas')} />
-            <ProfileAction icon="♧" label="Configurações do grupo" onClick={() => onNavigate('/profile/group-settings')} />
+            <ProfileAction icon="plano" label="Meu plano" onClick={() => onNavigate('/profile/plan')} />
+            <ProfileAction icon="fatura" label="Faturas" onClick={() => onNavigate('/profile/faturas')} />
+            <ProfileAction icon="grupo" label="Configurações do grupo" onClick={() => onNavigate('/profile/group-settings')} />
           </ProfileSection>
 
           <ProfileSection id="profile-preferences" title="PREFERÊNCIAS">
-            <ProfileAction icon="♧" label="Notificações" onClick={() => onNavigate('/profile/notifications')} />
-            <ProfileAction icon="◯" label="Alertas no WhatsApp" onClick={() => onNavigate('/profile/whatsapp-alerts')} />
+            <ProfileAction icon="sino" label="Notificações" onClick={() => onNavigate('/profile/notifications')} />
+            <ProfileAction icon="mensagem" label="Alertas no WhatsApp" onClick={() => onNavigate('/profile/whatsapp-alerts')} />
           </ProfileSection>
         </div>
       </div>
@@ -385,8 +390,13 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
   )
 }
 
-function ProfileLink({ className, label, onClick }) {
-  return <button className={className} type="button" onClick={onClick}>{label}</button>
+function ProfileLink({ className, icon, label, onClick }) {
+  return (
+    <button className={className} type="button" onClick={onClick}>
+      <Icone nome={icon} tamanho={17} />
+      <span>{label}</span>
+    </button>
+  )
 }
 
 function ProfilePlaceholder({ title, onBack }) {
@@ -421,9 +431,9 @@ function ProfileAction({ className = '', icon, label, onClick, busy = false }) {
       disabled={busy}
       aria-busy={busy}
     >
-      <span className="profile-action-icon" aria-hidden="true">{icon}</span>
+      <span className="profile-action-icon" aria-hidden="true"><Icone nome={icon} tamanho={17} /></span>
       <span>{label}</span>
-      <span className="profile-action-arrow" aria-hidden="true">›</span>
+      <span className="profile-action-arrow" aria-hidden="true"><Icone nome="seta" tamanho={16} /></span>
     </button>
   )
 }
