@@ -4,11 +4,9 @@ import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../o
 import { aplicarAvaliacao } from '../modelo/findsIndex'
 import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import PlayerVideo from './PlayerVideo'
+import { resolveCategory } from '../../4-busca-listas/orquestrador'
+import Icone from '../../app/Icone'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
-import commentIcon from '../../assets/finds/icons/comment.svg'
-import shareIcon from '../../assets/finds/icons/share.svg'
-import saveIcon from '../../assets/finds/icons/save.svg'
-import emojiIcon from '../../assets/finds/icons/emoji.svg'
 import './Finds.css'
 
 const currentUser = { username: 'mendesvictor', name: 'Victor Grandolfo Mendes' }
@@ -231,7 +229,7 @@ function FindPost({
           aria-controls={commentsPanelId}
           data-testid="abrir-comentarios"
         >
-          <img src={commentIcon} alt="" width="28" height="28" />
+          <Icone nome="comentario" tamanho={22} />
           <span>{formatCount(commentCount)}</span>
         </button>
         <button
@@ -241,7 +239,7 @@ function FindPost({
           aria-label="Compartilhar"
           data-testid="acao-compartilhar"
         >
-          <img src={shareIcon} alt="" width="28" height="28" />
+          <Icone nome="compartilhar" tamanho={22} />
         </button>
         <button
           className={`finds-action${isSaved ? ' finds-action--saved' : ''}`}
@@ -251,7 +249,7 @@ function FindPost({
           aria-pressed={isSaved}
           data-testid="acao-salvar"
         >
-          <img src={saveIcon} alt="" width="28" height="28" />
+          <Icone nome="marcador" tamanho={22} />
         </button>
       </div>
 
@@ -302,7 +300,7 @@ function FindPost({
             )}
             <form className="finds-comment-form" noValidate onSubmit={handleCommentSubmit}>
               <button className="finds-icon-button" type="button" onClick={handleNotImplemented} aria-label="Inserir emoji">
-                <img src={emojiIcon} alt="" width="24" height="24" />
+                <Icone nome="emoji" tamanho={22} />
               </button>
               <label className="finds-visually-hidden" htmlFor={commentInputId}>Comentário</label>
               <input
@@ -461,6 +459,12 @@ function Finds({
 
   const community = communityId === null ? null : findCommunity(communityId)
 
+  const contextTitle = community
+    ? community.name
+    : category
+      ? resolveCategory(category)?.label ?? category
+      : 'Todos os vídeos'
+
   const feedLabel = community
     ? `Vídeos da comunidade ${community.name}`
     : category
@@ -554,15 +558,41 @@ function Finds({
 
   return (
     <div className="finds-page" ref={pageRef}>
-      <a
-        className="finds-brand"
-        href="/"
-        onClick={handleGoHome}
-        aria-label="Choosen - voltar para a página inicial"
-      >
-        <img src={logoMark} alt="" width="90" height="90" />
-        <span className="finds-brand-name">Choosen</span>
-      </a>
+      <div className="finds-rail">
+        <a
+          className="finds-brand"
+          href="/"
+          onClick={handleGoHome}
+          aria-label="Choosen - voltar para a página inicial"
+        >
+          <img src={logoMark} alt="" width="40" height="40" />
+          <span className="finds-brand-copy">
+            <span className="finds-brand-name">Choosen</span>
+            <span className="finds-brand-back" aria-hidden="true">
+              <Icone nome="voltar" tamanho={13} /> Voltar ao início
+            </span>
+          </span>
+        </a>
+
+        {/* Contexto do feed: o que está sendo assistido e como navegar. */}
+        <section className="finds-context" aria-label="Sobre este feed">
+          <p className="finds-context-eyebrow">Você está assistindo</p>
+          <p className="finds-context-title">
+            {community && <span aria-hidden="true">{community.icon}</span>}
+            {contextTitle}
+          </p>
+          {community?.description && <p className="finds-context-description">{community.description}</p>}
+          <p className="finds-context-count">
+            {visibleFinds.length} {visibleFinds.length === 1 ? 'vídeo' : 'vídeos'}
+            {niches.length > 0 && ' nos nichos escolhidos'}
+          </p>
+        </section>
+
+        <p className="finds-hint">
+          <Icone nome="teclado" tamanho={18} />
+          <span>Use <kbd>↑</kbd> <kbd>↓</kbd> para trocar de vídeo.</span>
+        </p>
+      </div>
 
       <main className="finds-feed" aria-label={feedLabel}>
         {visibleFinds.length === 0 ? (

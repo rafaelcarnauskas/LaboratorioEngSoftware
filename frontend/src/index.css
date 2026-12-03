@@ -7,11 +7,41 @@
      configurado pelo usuário no navegador. */
   font-size: 112.5%;
 
-  font-family: 'Segoe UI', sans-serif;
-  color: #f5f7fb;
-  background: #2d374c;
+  /* Identidade visual: as mesmas cores de sempre, agora com nome. Telas novas
+     devem usar estas variáveis em vez de repetir os hexadecimais. */
+  --cor-fundo: #2d374c;
+  --cor-fundo-profundo: #253042;
+  --cor-superficie: #40516c;
+  --cor-superficie-suave: #36455f;
+  --cor-campo: #2f3d55;
+  --cor-borda: rgba(174, 185, 201, 0.14);
+  --cor-borda-forte: rgba(174, 185, 201, 0.26);
+  --cor-texto: #f5f7fb;
+  --cor-texto-suave: #aeb9c9;
+  --cor-texto-apagado: #8f9bad;
+  --cor-destaque: #f2b844;
+  --cor-destaque-forte: #ffcb66;
+  --cor-destaque-texto: #2d374c;
+  --cor-destaque-fundo: rgba(242, 184, 68, 0.12);
+  --cor-sucesso: #8ed6a0;
+  --cor-erro: #ee7777;
+
+  --raio-pequeno: 8px;
+  --raio: 12px;
+  --raio-grande: 16px;
+  --sombra-cartao:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 10px 30px -18px rgba(8, 12, 22, 0.7);
+  --sombra-elevada: 0 18px 40px -20px rgba(8, 12, 22, 0.85);
+  --transicao: 160ms ease;
+
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  color: var(--cor-texto);
+  background: var(--cor-fundo);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 
   color-scheme: dark;
 }
@@ -35,9 +65,68 @@ body {
 
 body {
   margin: 0;
-  background: #2d374c;
+  /* Brilho discreto no topo da página: dá profundidade sem mudar a cor de fundo. */
+  background:
+    radial-gradient(
+      1100px 520px at 70% -180px,
+      rgba(242, 184, 68, 0.07),
+      transparent 70%
+    ),
+    radial-gradient(
+      900px 600px at -10% -10%,
+      rgba(140, 185, 240, 0.06),
+      transparent 65%
+    ),
+    var(--cor-fundo);
+  background-attachment: fixed;
 }
 
 #root {
   min-height: 100svh;
+}
+
+::selection {
+  background: rgba(242, 184, 68, 0.35);
+  color: #ffffff;
+}
+
+/* Foco visível consistente em todo o app (quem já define o próprio outline continua valendo). */
+:focus-visible {
+  outline: 2px solid var(--cor-destaque);
+  outline-offset: 2px;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Barra de rolagem fina, no tom do fundo. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #56657e transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: #56657e padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

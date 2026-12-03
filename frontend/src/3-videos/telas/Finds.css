@@ -1,19 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=ABeeZee&family=Inter:wght@600&family=Roboto:wght@400;500&display=swap');
+/* Tela_Finds: feed vertical de vídeos.
+   Desenho próprio do Choosen (antes era o template do Instagram): trilho à
+   esquerda com o contexto do feed, vídeo em moldura arredondada com as
+   informações num cartão de vidro, ações num dock vertical e o dourado da
+   marca nos estados ativos. A fonte é a do app (Inter, carregada em index.html). */
 
 .finds-page {
   --finds-bg: #2a374a;
-  --finds-panel-bg: #223042;
-  --finds-button-bg: #2b3f5a;
-  --finds-button-hover: #36507a;
-  --finds-border: rgb(255 255 255 / 10%);
+  --finds-panel-bg: #2f3d55;
+  --finds-surface: rgba(64, 81, 108, 0.5);
+  --finds-border: rgb(255 255 255 / 9%);
   --finds-text: #ffffff;
   --finds-text-strong: #fafafa;
-  --finds-muted: #8e8e8e;
-  --finds-footer: #c7c7c7;
-  --finds-blue: #0095f6;
-  --finds-focus: #5b8def;
-  --finds-post-padding: 12px;
-  /* Vídeo vertical 9:16 ocupando toda a altura disponível, como no Finds. */
+  --finds-muted: #aeb9c9;
+  --finds-footer: #c7cfdb;
+  --finds-gold: #f2b844;
+  --finds-gold-strong: #ffcb66;
+  --finds-focus: #f2b844;
+  --finds-post-padding: 16px;
+  /* Vídeo vertical 9:16 ocupando toda a altura disponível. */
   --finds-video-height: calc(100svh - 2 * var(--finds-post-padding));
   --finds-video-width: calc(var(--finds-video-height) * 9 / 16);
 
@@ -27,13 +31,16 @@
   scrollbar-width: none;
 
   display: grid;
-  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1fr) minmax(250px, 300px);
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr) minmax(250px, 300px);
   align-items: start;
-  padding-right: clamp(16px, 5vw, 96px);
-  background: var(--finds-bg);
+  gap: 24px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  background:
+    radial-gradient(900px 600px at 50% -200px, rgba(242, 184, 68, 0.06), transparent 70%),
+    var(--finds-bg);
   color: var(--finds-text);
-  font-family: 'ABeeZee', 'Segoe UI', sans-serif;
-  font-size: 16px;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-size: 15px;
 }
 
 .finds-page::-webkit-scrollbar {
@@ -63,7 +70,7 @@
 .finds-page :focus-visible {
   outline: 2px solid var(--finds-focus);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .finds-visually-hidden {
@@ -83,6 +90,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
   object-fit: cover;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
 }
 
 .finds-profile-link {
@@ -99,44 +107,152 @@
   filter: brightness(1.15);
 }
 
-/* Colunas fixas (marca e lateral) acompanham a rolagem */
+/* --- Trilho esquerdo: marca, contexto e atalhos ------------------------- */
 
-.finds-brand,
+.finds-rail,
 .finds-side {
   position: sticky;
   top: 0;
 }
 
-.finds-brand {
+.finds-rail {
+  grid-column: 1;
   display: flex;
   flex-direction: column;
+  gap: 14px;
+  padding-top: 28px;
+}
+
+.finds-brand {
+  display: flex;
   align-items: center;
-  justify-self: center;
-  padding-top: 42px;
+  gap: 12px;
+  padding: 10px 16px 10px 10px;
+  border: 1px solid var(--finds-border);
+  border-radius: 18px;
+  background: var(--finds-surface);
   color: var(--finds-text-strong);
   text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.finds-brand img {
+  border-radius: 12px;
 }
 
 .finds-brand:hover {
-  opacity: 0.85;
+  border-color: rgba(242, 184, 68, 0.5);
+  background: rgba(64, 81, 108, 0.7);
+}
+
+.finds-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .finds-brand-name {
-  margin-top: 48px;
-  font-family: 'Inter', sans-serif;
-  font-size: clamp(32px, 3vw, 58px);
-  font-weight: 600;
-  letter-spacing: -1px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
-/* Feed: um vídeo por "tela" */
+.finds-brand-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--finds-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.finds-brand:hover .finds-brand-back {
+  color: var(--finds-gold);
+}
+
+.finds-context {
+  padding: 18px;
+  border: 1px solid var(--finds-border);
+  border-radius: 18px;
+  background:
+    radial-gradient(220px 140px at 100% 0%, rgba(242, 184, 68, 0.1), transparent 70%),
+    linear-gradient(180deg, rgba(64, 81, 108, 0.7), rgba(64, 81, 108, 0.35));
+}
+
+.finds-context-eyebrow,
+.finds-side-eyebrow {
+  color: var(--finds-gold);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.finds-context-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.finds-context-description {
+  margin-top: 8px;
+  color: var(--finds-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.finds-context-count {
+  display: inline-flex;
+  margin-top: 14px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 7%);
+  color: #dfe5ee;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.finds-hint {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px;
+  color: #8f9bad;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.finds-hint kbd {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 5%);
+  color: #dfe5ee;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+/* --- Feed: um vídeo por "tela" ------------------------------------------ */
 
 .finds-feed {
   grid-column: 2;
 }
 
 .finds-empty {
-  padding-top: 22px;
+  margin-top: 40px;
+  padding: 22px;
+  border: 1px dashed rgb(255 255 255 / 18%);
+  border-radius: 16px;
   color: var(--finds-muted);
   text-align: center;
 }
@@ -146,13 +262,13 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   padding: var(--finds-post-padding) 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
 
-/* Vídeo */
+/* --- Vídeo -------------------------------------------------------------- */
 
 .finds-video {
   position: relative;
@@ -160,8 +276,9 @@
   width: var(--finds-video-width);
   height: var(--finds-video-height);
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 24px;
   background: #000000;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 7%), 0 40px 70px -40px rgb(0 0 0 / 95%);
 }
 
 .finds-video-media {
@@ -188,90 +305,106 @@
   object-fit: contain;
 }
 
+/* Informações num cartão de vidro sobre o vídeo, em vez do degradê de tela cheia. */
 .finds-video-overlay {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 64px 16px 16px;
-  background: linear-gradient(to top, rgb(0 0 0 / 75%), rgb(0 0 0 / 0%));
-  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
-  /* O degradê não bloqueia o clique no vídeo; só os botões recebem clique. */
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  padding: 14px 14px 12px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 18px;
+  background: rgb(22 30 44 / 62%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  /* O cartão não bloqueia o clique no vídeo; só os controles recebem clique. */
   pointer-events: none;
 }
 
-.finds-video-overlay button {
+.finds-video-overlay button,
+.finds-video-overlay textarea,
+.finds-video-overlay a,
+.finds-video-overlay label {
   pointer-events: auto;
 }
 
 .finds-video-author {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .finds-video-author .finds-profile-link {
-  gap: 8px;
+  gap: 9px;
+  margin-right: 2px;
 }
 
 .finds-post-author {
   color: var(--finds-text-strong);
-  font-family: 'Roboto', sans-serif;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .finds-follow {
-  height: 26px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgb(43 63 90 / 85%);
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 999px;
   color: var(--finds-text);
-  font-family: 'Roboto', sans-serif;
-  line-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 26px;
   white-space: nowrap;
-  text-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .finds-follow:hover {
-  background: var(--finds-button-hover);
+  border-color: rgb(255 255 255 / 70%);
+  background: rgb(255 255 255 / 8%);
 }
 
-/* Pílula de comunidade, ao lado do Follow. Segue a altura e o raio do
-   .finds-follow para as duas ações ficarem alinhadas na mesma linha. */
+.finds-follow--following {
+  border-color: rgba(242, 184, 68, 0.6);
+  background: rgba(242, 184, 68, 0.14);
+  color: var(--finds-gold);
+}
+
+/* Pílula de comunidade, ao lado do Seguir, no dourado da marca. */
 .finds-community {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: rgb(91 141 239 / 90%);
-  color: #0f1726;
-  font-family: 'Roboto', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--finds-gold);
+  color: #2d374c;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 28px;
   white-space: nowrap;
-  text-shadow: none;
+  transition: background-color 160ms ease;
 }
 
 .finds-community:hover {
-  background: rgb(111 155 242 / 95%);
+  background: var(--finds-gold-strong);
 }
 
 .finds-community--joined {
-  background: rgb(91 141 239 / 22%);
-  color: #cfe0ff;
+  background: rgba(242, 184, 68, 0.16);
+  color: var(--finds-gold);
 }
 
 .finds-community--joined:hover {
-  background: rgb(91 141 239 / 32%);
+  background: rgba(242, 184, 68, 0.26);
 }
 
 .finds-caption {
   display: flex;
   align-items: baseline;
   margin-top: 10px;
+  font-size: 14px;
   line-height: 20px;
 }
 
@@ -291,30 +424,35 @@
 
 .finds-caption-more {
   flex: 0 0 auto;
-  margin-left: 4px;
-  color: var(--finds-footer);
+  margin-left: 6px;
+  color: var(--finds-gold);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .finds-caption-more:hover {
-  color: var(--finds-text);
+  color: var(--finds-gold-strong);
 }
 
 .finds-time {
-  margin-top: 6px;
+  margin-top: 5px;
+  color: #aab5c5;
   font-size: 11px;
-  letter-spacing: 0.2px;
-  opacity: 0.8;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-/* Avaliação 1–5 */
+/* --- Avaliação 1–5 ------------------------------------------------------ */
 
 .finds-rating {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 8%);
   font-size: 12px;
 }
 
@@ -326,31 +464,37 @@
   padding: 0 2px;
   border: 0;
   background: none;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.32);
   cursor: pointer;
   font-size: 20px;
   line-height: 1;
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.finds-star:hover {
+  color: rgba(242, 184, 68, 0.75);
+  transform: scale(1.12);
 }
 
 .finds-star--on {
-  color: #f2b844;
+  color: var(--finds-gold);
 }
 
 .finds-star:focus-visible,
 .finds-rating-clear:focus-visible {
-  outline: 2px solid #f2b844;
+  outline: 2px solid var(--finds-gold);
   outline-offset: 2px;
 }
 
 .finds-rating-summary {
-  opacity: 0.85;
+  color: #c9d2de;
 }
 
 .finds-rating-clear {
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: #c9d2de;
   cursor: pointer;
   font: inherit;
   text-decoration: underline;
@@ -366,23 +510,66 @@
   flex-basis: 100%;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 6px;
+  gap: 6px 8px;
 }
 
 .finds-rating-comment label {
   flex-basis: 100%;
-  opacity: 0.85;
+  color: #aab5c5;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .finds-rating-comment textarea {
   flex: 1 1 160px;
   min-width: 0;
-  resize: vertical;
+  height: 36px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+  color: var(--finds-text);
   font: inherit;
+  font-size: 13px;
+  resize: vertical;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.finds-rating-comment textarea:focus {
+  border-color: var(--finds-gold);
+  background: rgb(255 255 255 / 9%);
+  outline: none;
+}
+
+.finds-rating-comment button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(242, 184, 68, 0.6);
+  border-radius: 999px;
+  color: var(--finds-gold);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.finds-rating-comment button:hover:not(:disabled) {
+  background: rgba(242, 184, 68, 0.14);
+}
+
+.finds-rating-comment button:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .finds-rating-share {
-  color: inherit;
+  color: var(--finds-gold);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.finds-rating-share:hover {
   text-decoration: underline;
 }
 
@@ -391,41 +578,61 @@
   position: absolute;
 }
 
-/* Coluna de ações ao lado do vídeo */
+/* --- Dock de ações ao lado do vídeo ------------------------------------- */
 
 .finds-actions {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding-bottom: 8px;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 8px 6px;
+  border: 1px solid var(--finds-border);
+  border-radius: 999px;
+  background: var(--finds-surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .finds-action {
+  width: 50px;
+  min-height: 54px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  transition: transform 120ms ease;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 999px;
+  color: #dfe5ee;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
 }
 
-.finds-like-action {
-  color: #e9eef6;
+.finds-action:hover {
+  background: rgb(255 255 255 / 8%);
+  color: #ffffff;
 }
 
+.finds-action:active,
+.finds-icon-button:active {
+  transform: scale(0.92);
+}
+
+/* Curtir: o ponto do logotipo, que se preenche de dourado. */
 .finds-like-mark {
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .finds-like-mark > span {
-  width: 26px;
-  height: 26px;
+  width: 20px;
+  height: 20px;
   display: block;
   border: 2px solid currentColor;
   border-radius: 50%;
@@ -433,37 +640,39 @@
 }
 
 .finds-like-mark--liked {
-  color: #ffffff;
+  color: var(--finds-gold);
 }
 
 .finds-like-mark--liked > span {
   background: currentColor;
+  box-shadow: 0 0 0 4px rgba(242, 184, 68, 0.2);
+  transform: scale(1.05);
 }
 
 .finds-like-action--liked > span:last-child {
-  color: #ffffff;
+  color: var(--finds-gold);
   font-weight: 700;
 }
 
-.finds-action img {
-  transition: opacity 120ms ease;
-}
-
-.finds-action:hover img,
-.finds-icon-button:hover {
-  opacity: 0.7;
-}
-
-.finds-action:active,
-.finds-icon-button:active {
-  transform: scale(0.9);
-}
-
+.finds-action--active,
 .finds-action--active span {
-  color: var(--finds-focus);
+  color: var(--finds-gold);
 }
 
-/* Painel de comentários (abre ao lado do vídeo) */
+.finds-action--active {
+  background: rgba(242, 184, 68, 0.12);
+}
+
+/* Salvo: o marcador fica preenchido de dourado. */
+.finds-action--saved {
+  color: var(--finds-gold);
+}
+
+.finds-action--saved svg {
+  fill: currentColor;
+}
+
+/* --- Painel de comentários (abre ao lado do vídeo) ----------------------- */
 
 .finds-comments-panel {
   flex: 0 0 auto;
@@ -471,32 +680,40 @@
   height: var(--finds-video-height);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--finds-border);
-  border-radius: 8px;
-  background: var(--finds-panel-bg);
+  border-radius: 22px;
+  background: linear-gradient(180deg, #34435c, #2b384d);
+  box-shadow: 0 30px 60px -36px rgb(0 0 0 / 90%);
 }
 
 .finds-comments-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-bottom: 1px solid var(--finds-border);
 }
 
 .finds-comments-header h2 {
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .finds-comments-close {
-  padding: 2px 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   color: var(--finds-footer);
-  font-size: 18px;
+  font-size: 14px;
+  text-align: center;
 }
 
 .finds-comments-close:hover {
+  background: rgb(255 255 255 / 8%);
   color: var(--finds-text);
 }
 
@@ -505,38 +722,46 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 16px;
+  padding: 14px 18px;
   scrollbar-width: thin;
-  scrollbar-color: var(--finds-button-hover) transparent;
 }
 
 .finds-view-comments {
   color: var(--finds-muted);
+  font-size: 13px;
 }
 
 .finds-comments {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 14px;
+  font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
 
+.finds-comments li {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 5%);
+}
+
 .finds-comment-author {
-  font-weight: 600;
+  color: var(--finds-gold);
+  font-weight: 650;
 }
 
 .finds-comments-footer {
-  padding: 8px 16px 4px;
+  padding: 10px 14px 12px;
   border-top: 1px solid var(--finds-border);
 }
 
 .finds-feedback {
-  margin-top: 4px;
+  margin: 0 0 8px;
   padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 15px;
+  border-radius: 10px;
+  font-size: 13px;
 }
 
 .finds-feedback--erro {
@@ -545,37 +770,52 @@
 }
 
 .finds-feedback--sucesso {
-  background: rgb(91 141 239 / 18%);
-  color: #cfe0ff;
+  background: rgb(142 214 160 / 15%);
+  color: #bfeccb;
 }
 
 .finds-comment-form {
-  height: 48px;
+  height: 44px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  padding: 0 5px 0 8px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 5%);
+  transition: border-color 160ms ease;
+}
+
+.finds-comment-form:focus-within {
+  border-color: rgba(242, 184, 68, 0.6);
 }
 
 .finds-icon-button {
   display: flex;
-  margin-left: -4px;
   padding: 4px;
-  transition: opacity 120ms ease, transform 120ms ease;
+  border-radius: 50%;
+  color: var(--finds-muted);
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.finds-icon-button:hover {
+  color: var(--finds-gold);
 }
 
 .finds-comment-form input {
   flex: 1;
-  /* Sem isto o input mantém a largura mínima nativa e empurra o "Post" para fora. */
+  /* Sem isto o input mantém a largura mínima nativa e empurra o botão para fora. */
   min-width: 0;
   border: 0;
   background: transparent;
   color: var(--finds-text);
   font: inherit;
+  font-size: 14px;
   outline: none;
 }
 
 .finds-comment-form input::placeholder {
-  color: var(--finds-footer);
+  color: #9aa6b7;
 }
 
 .finds-comment-form input[aria-invalid='true']::placeholder {
@@ -584,80 +824,87 @@
 
 .finds-comment-submit {
   flex: 0 0 auto;
-  color: var(--finds-blue);
-  font-family: 'Segoe UI', sans-serif;
-  font-weight: 600;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--finds-gold);
+  color: #2d374c;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 140ms ease, opacity 140ms ease;
 }
 
-/* Como no Figma: "Post" fica apagado com o campo vazio, mas continua
-   clicável para mostrar a mensagem de validação. */
+/* "Publicar" fica apagado com o campo vazio, mas continua clicável para
+   mostrar a mensagem de validação. */
 .finds-comment-submit--idle {
-  opacity: 0.4;
+  opacity: 0.45;
 }
 
-.finds-comment-submit:hover,
-.finds-link-button:hover {
-  color: #5cbcff;
+.finds-comment-submit:hover {
+  background: var(--finds-gold-strong);
 }
 
-/* Coluna direita: outras comunidades no lugar de recomendações de perfis. */
+/* --- Coluna direita: outras comunidades --------------------------------- */
 
 .finds-side {
   grid-column: 3;
   align-self: start;
-  padding-top: 42px;
+  padding-top: 28px;
 }
 
 .finds-community-suggestions {
-  padding: 20px;
+  padding: 18px;
   border: 1px solid var(--finds-border);
-  border-radius: 14px;
-  background: rgb(25 37 53 / 48%);
-}
-
-.finds-side-eyebrow {
-  color: #8cb9f0;
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(64, 81, 108, 0.6), rgba(64, 81, 108, 0.3));
 }
 
 .finds-community-suggestions h2 {
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--finds-text-strong);
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 18px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
 .finds-side-intro,
 .finds-side-empty {
-  margin-top: 8px;
-  color: #b7c2d2;
-  font-family: 'Segoe UI', sans-serif;
+  margin-top: 6px;
+  color: var(--finds-muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .finds-community-suggestions ul {
   display: grid;
-  gap: 9px;
-  margin-top: 17px;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .finds-community-card {
+  --tom: #7f9cbb;
+  position: relative;
   width: 100%;
-  border: 1px solid #52617a !important;
-  border-radius: 10px;
-  background: #33435b !important;
-  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 9%);
+  border-radius: 14px;
+  background:
+    radial-gradient(160px 90px at 100% 0%, color-mix(in srgb, var(--tom) 26%, transparent), transparent 70%),
+    rgba(45, 55, 76, 0.55);
+  transition: transform 150ms ease, border-color 150ms ease;
 }
+
+.finds-community-card--gold { --tom: #b79a4d; }
+.finds-community-card--rose { --tom: #a8768f; }
+.finds-community-card--green { --tom: #7ea386; }
+.finds-community-card--blue { --tom: #7f9cbb; }
+.finds-community-card--teal { --tom: #7aa39d; }
+.finds-community-card--purple { --tom: #9c86b5; }
 
 .finds-community-card:hover {
   transform: translateY(-1px);
-  border-color: #8cb9f0 !important;
-  background: #3b4b64 !important;
+  border-color: rgba(242, 184, 68, 0.5);
 }
 
 .finds-community-card-main {
@@ -665,18 +912,19 @@
   min-height: 68px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 11px 11px 5px !important;
+  gap: 11px;
+  padding: 12px 12px 6px;
 }
 
 .finds-community-card-icon {
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 12px;
+  background: rgb(20 28 42 / 30%);
   font-size: 19px;
 }
 
@@ -689,58 +937,57 @@
 
 .finds-community-card-copy strong {
   color: var(--finds-text-strong);
-  font-family: 'Segoe UI', sans-serif;
   font-size: 14px;
+  font-weight: 700;
 }
 
 .finds-community-card-copy small {
   overflow: hidden;
   color: #b3c0d1;
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: 12px;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .finds-community-card-copy small:last-child {
-  color: #8cb9f0;
+  color: #c9d2de;
   font-weight: 600;
 }
 
 .finds-community-membership {
   display: block;
   width: fit-content;
-  margin: 0 11px 10px auto;
-  padding: 4px 9px;
+  margin: 2px 12px 12px auto;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: #5b8def;
-  color: #ffffff;
-  font-family: 'Segoe UI', sans-serif;
+  background: var(--finds-gold);
+  color: #2d374c;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
+  pointer-events: none;
 }
 
 .finds-community-membership--joined {
-  background: rgb(91 141 239 / 22%);
-  color: #cfe0ff;
+  background: rgba(242, 184, 68, 0.16);
+  color: var(--finds-gold);
 }
 
 /* O painel de comentários sempre toma o espaço da lateral para não ficar por
    trás dos cards de comunidades. */
 .finds-page:has(.finds-comments-panel) {
-  grid-template-columns: minmax(0, 444px) minmax(0, 1fr);
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
 }
 
 .finds-page:has(.finds-comments-panel) .finds-side {
   display: none;
 }
 
-/* Telas estreitas: primeiro sai a coluna da direita, depois a marca. */
+/* Telas estreitas: primeiro sai a coluna da direita, depois o trilho. */
 
 @media (max-width: 1200px) {
   .finds-page {
-    grid-template-columns: minmax(180px, 0.58fr) minmax(0, 1fr);
+    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
   }
 
   .finds-side {
@@ -748,13 +995,14 @@
   }
 }
 
-@media (max-width: 800px) {
-  .finds-page {
+@media (max-width: 900px) {
+  .finds-page,
+  .finds-page:has(.finds-comments-panel) {
     grid-template-columns: minmax(0, 1fr);
-    padding-right: 0;
+    padding: 0;
   }
 
-  .finds-brand {
+  .finds-rail {
     display: none;
   }
 
@@ -763,8 +1011,24 @@
   }
 }
 
-.finds-follow--following {
-  background: rgb(255 255 255 / 18%);
+/* Celular: o vídeo cede largura para o dock de ações caber ao lado. */
+@media (max-width: 560px) {
+  .finds-page {
+    --finds-post-padding: 10px;
+    --finds-video-width: min(calc(var(--finds-video-height) * 9 / 16), calc(100vw - 86px));
+  }
+
+  .finds-post {
+    gap: 8px;
+  }
+
+  .finds-video {
+    border-radius: 18px;
+  }
+
+  .finds-action {
+    width: 46px;
+  }
 }
 
 /* Aviso do feed (ex.: link copiado). Fixo no rodapé e fora da grade da página. */
@@ -775,9 +1039,11 @@
   z-index: 20;
   max-width: min(560px, calc(100vw - 32px));
   margin: 0;
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: rgb(20 28 40 / 92%);
+  padding: 11px 18px;
+  border: 1px solid rgba(242, 184, 68, 0.35);
+  border-radius: 999px;
+  background: rgb(22 30 44 / 92%);
+  box-shadow: 0 20px 40px -20px rgb(0 0 0 / 90%);
   color: var(--finds-text);
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -788,14 +1054,8 @@
   display: none;
 }
 
-/* Salvo: o ícone ganha um fundo com a cor de foco, como um marcador aceso. */
-.finds-action--saved img {
-  border-radius: 50%;
-  background: var(--finds-focus);
-  box-shadow: 0 0 0 4px var(--finds-focus);
-}
+/* --- Player (F5): o cartão sobe para não cobrir os controles nativos ----- */
 
-/* Player (F5): vídeo no quadro; a legenda sobe para não cobrir os controles nativos. */
 .finds-player,
 .finds-player-video {
   position: absolute;
@@ -810,7 +1070,19 @@
 }
 
 .finds-video--player .finds-video-overlay {
-  bottom: 48px;
+  bottom: 56px;
+}
+
+.finds-player-qualidade,
+.finds-player-download button {
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 999px;
+  background: rgb(22 30 44 / 62%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .finds-player-qualidade {
@@ -820,29 +1092,15 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgb(0 0 0 / 60%);
-  color: #ffffff;
-  font-size: 0.8rem;
+  padding: 4px 6px 4px 12px;
 }
 
-.finds-player-retomar {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: grid;
-  gap: 8px;
-  padding: 16px;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 80%);
+.finds-player-qualidade select {
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
   color: #ffffff;
-  text-align: center;
-}
-
-.finds-player-retomar p {
-  margin: 0;
+  font: inherit;
 }
 
 .finds-player-download {
@@ -853,11 +1111,64 @@
   gap: 4px;
   max-width: 60%;
   color: #ffffff;
-  font-size: 0.8rem;
+  font-size: 12px;
+}
+
+.finds-player-download button {
+  padding: 6px 12px;
+}
+
+.finds-player-download button:hover:not(:disabled) {
+  border-color: rgba(242, 184, 68, 0.6);
+  color: var(--finds-gold);
+}
+
+.finds-player-download button:disabled {
+  cursor: default;
+  opacity: 0.8;
 }
 
 .finds-player-download span {
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: rgb(138 28 28 / 85%);
+}
+
+.finds-player-retomar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+  padding: 18px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 18px;
+  background: rgb(22 30 44 / 86%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.finds-player-retomar p {
+  margin: 0 0 4px;
+  font-weight: 650;
+}
+
+.finds-player-retomar button {
+  height: 36px;
+  border-radius: 999px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.finds-player-retomar button:first-of-type {
+  background: var(--finds-gold);
+  color: #2d374c;
+}
+
+.finds-player-retomar button:last-of-type {
+  border: 1px solid rgb(255 255 255 / 25%);
 }

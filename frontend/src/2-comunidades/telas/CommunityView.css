@@ -1,56 +1,30 @@
 /* Classes com prefixo community- de propósito: a Home conta .category-card
-   nos testes Selenium, então nada aqui pode reusar aquela classe. */
+   nos testes Selenium, então nada aqui pode reusar aquela classe.
+   Cabeçalho, título e estado vazio seguem o padrão comum de app/tema.css. */
 
 .community-view {
   width: 100%;
-  max-width: 1000px;
-  padding: 38px 22px 60px;
-}
-
-.community-eyebrow {
-  margin: 0 0 6px;
-  color: #8f9bad;
-  font-size: 0.55rem;
-  letter-spacing: 0.18em;
-}
-
-.community-view h1 {
-  margin: 0;
-  color: #f5f7fb;
-  font-size: clamp(1.9rem, 3.2vw, 2.6rem);
-  font-weight: 600;
-}
-
-.community-subtitle {
-  margin: 6px 0 0;
-  color: #b0b8c5;
-  font-size: 0.72rem;
+  max-width: 1080px;
 }
 
 .community-error {
-  margin: 14px 0 0;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: rgb(255 107 107 / 15%);
+  margin: 18px 0 0;
+  padding: 10px 14px;
+  border: 1px solid rgb(255 107 107 / 35%);
+  border-radius: 10px;
+  background: rgb(255 107 107 / 12%);
   color: #ffb4b4;
   font-size: 0.65rem;
 }
 
 .community-section {
-  margin-top: 26px;
-}
-
-.community-section h2 {
-  margin: 0 0 10px;
-  color: #f5f7fb;
-  font-size: 0.78rem;
-  font-weight: 600;
+  margin-top: 36px;
 }
 
 .community-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
 }
 
 @media (max-width: 760px) {
@@ -59,18 +33,42 @@
   }
 }
 
+/* Cartão no tom da comunidade (mesmo desenho dos cartões da Home). */
 .community-card {
-  padding: 14px 16px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: #3a4252;
+  --tom: #7f9cbb;
+  --tom-fundo: #3e4a5a;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--tom) 50%, transparent);
+  border-radius: 16px;
+  background:
+    radial-gradient(220px 140px at 100% 0%, color-mix(in srgb, var(--tom) 30%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--tom-fundo) 92%, #ffffff 8%), var(--tom-fundo));
+  box-shadow: var(--sombra-cartao);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
+
+.community-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tom) 85%, #ffffff 15%);
+  box-shadow: var(--sombra-elevada);
+}
+
+.community-card--gold { --tom: #b79a4d; --tom-fundo: #504c3e; }
+.community-card--rose { --tom: #a8768f; --tom-fundo: #503d49; }
+.community-card--green { --tom: #7ea386; --tom-fundo: #3f5046; }
+.community-card--blue { --tom: #7f9cbb; --tom-fundo: #3e4a5a; }
+.community-card--teal { --tom: #7aa39d; --tom-fundo: #3e5151; }
+.community-card--purple { --tom: #9c86b5; --tom-fundo: #4a4058; }
 
 .community-card-open {
   width: 100%;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 14px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -82,18 +80,18 @@
 
 .community-card-open:hover .community-copy strong,
 .community-card-open:focus-visible .community-copy strong {
-  text-decoration: underline;
+  color: #f2b844;
 }
 
-.community-card--gold { background: #504c3e; border-color: #827241; }
-.community-card--rose { background: #503d49; border-color: #805b71; }
-.community-card--green { background: #3f5046; border-color: #66816c; }
-.community-card--blue { background: #3e4a5a; border-color: #66809c; }
-.community-card--teal { background: #3e5151; border-color: #64837f; }
-.community-card--purple { background: #4a4058; border-color: #806d96; }
-
 .community-icon {
-  font-size: 1.1rem;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(20, 28, 42, 0.28);
+  font-size: 1.3rem;
   line-height: 1;
 }
 
@@ -104,23 +102,26 @@
 .community-copy strong {
   display: block;
   color: #f5f7fb;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: color 160ms ease;
 }
 
 .community-description {
   display: block;
-  margin: 4px 0 0;
-  color: #cdd4df;
-  font-size: 0.65rem;
-  line-height: 1.4;
+  margin: 5px 0 0;
+  color: rgba(245, 247, 251, 0.8);
+  font-size: 0.66rem;
+  line-height: 1.45;
 }
 
 .community-meta {
   display: block;
-  margin: 6px 0 0;
-  color: #9aa5b5;
+  margin: 8px 0 0;
+  color: rgba(245, 247, 251, 0.6);
   font-size: 0.58rem;
+  font-weight: 600;
 }
 
 .community-actions {
@@ -128,33 +129,39 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 12px 0 0 46px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .community-primary-button,
 .community-secondary-button {
-  padding: 6px 14px;
+  min-height: 34px;
+  padding: 0 16px;
   border: 1px solid transparent;
   border-radius: 999px;
   font-family: inherit;
   font-size: 0.62rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
 .community-primary-button {
-  background: #5b8def;
-  color: #0f1726;
+  background: #f2b844;
+  box-shadow: 0 10px 22px -14px rgba(242, 184, 68, 0.9);
+  color: #2d374c;
 }
 
 .community-primary-button:hover,
 .community-primary-button:focus-visible {
-  background: #6f9bf2;
+  background: #ffcb66;
+  transform: translateY(-1px);
 }
 
 .community-secondary-button {
+  margin-left: auto;
   background: transparent;
-  border-color: rgb(245 247 251 / 35%);
+  border-color: rgb(245 247 251 / 30%);
   color: #e4e9f2;
 }
 
@@ -165,16 +172,21 @@
 }
 
 .community-badge {
-  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgb(46 204 113 / 18%);
+  background: rgb(142 214 160 / 16%);
   color: #9be7b8;
   font-size: 0.6rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.community-empty {
-  margin: 0;
-  color: #8f9bad;
-  font-size: 0.65rem;
+.community-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }

@@ -114,12 +114,17 @@
 .search-feedback { margin: 0 0 18px; padding: 12px 14px; border: 1px solid #716c57; border-radius: 8px; background: #f2b8440a; color: #eddab2; font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
 
 .search-results-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.search-video-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #52617a; border-radius: 13px; background: #40516c; }
+.search-video-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(174, 185, 201, 0.14); border-radius: 16px; background: linear-gradient(180deg, #43546f, #3d4d67); box-shadow: var(--sombra-cartao); transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.search-video-card:hover { transform: translateY(-3px); border-color: rgba(242, 184, 68, 0.45); box-shadow: var(--sombra-elevada); }
+.search-video-card:hover .search-video-photo { transform: scale(1.04); }
+.search-video-photo { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease; }
+.search-video-art:has(.search-video-photo)::before,
+.search-video-art:has(.search-video-photo)::after { display: none; }
 .search-video-art {
   position: relative;
   display: grid;
   place-items: center;
-  height: 155px;
+  height: 170px;
   overflow: hidden;
   isolation: isolate;
   color: var(--video-color);

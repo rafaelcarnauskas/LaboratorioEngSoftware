@@ -41,16 +41,25 @@ export function resolverImagem(caminho) {
   return caminho
 }
 
-// Capa vertical com o título, para vídeo sem imagem.
+// Capa vertical com o título, para vídeo sem imagem: degradê da cor do vídeo
+// sobre o azul da marca, anéis decorativos, título embaixo e os dois pontos do
+// logotipo no canto.
 export function capaGerada(titulo) {
   const cor = corPara(titulo)
   const texto = escaparXml(titulo.length > 60 ? `${titulo.slice(0, 57)}…` : titulo)
   return svgParaUrl(
     `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960" viewBox="0 0 540 960">` +
-      `<rect width="540" height="960" fill="${cor}"/>` +
-      `<rect width="540" height="960" fill="#000" opacity="0.18"/>` +
-      `<foreignObject x="48" y="380" width="444" height="240">` +
-      `<div xmlns="http://www.w3.org/1999/xhtml" style="font:600 40px sans-serif;color:#fff;text-align:center">${texto}</div>` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1">` +
+      `<stop offset="0" stop-color="${cor}"/><stop offset="1" stop-color="#2b3f5a"/></linearGradient></defs>` +
+      `<rect width="540" height="960" fill="url(#g)"/>` +
+      `<g fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="3">` +
+      `<circle cx="470" cy="150" r="190"/><circle cx="470" cy="150" r="120"/><circle cx="60" cy="560" r="150"/></g>` +
+      // As miniaturas recortam a capa em 4:5 (faixa y≈142–817): logotipo e título ficam nessa faixa.
+      `<circle cx="76" cy="200" r="16" fill="none" stroke="#fff" stroke-width="7"/>` +
+      `<circle cx="140" cy="200" r="19.5" fill="#fff"/>` +
+      `<rect x="56" y="572" width="64" height="8" rx="4" fill="#f2b844"/>` +
+      `<foreignObject x="56" y="600" width="430" height="200">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml" style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:700 46px/1.15 Inter,'Segoe UI',sans-serif;letter-spacing:-1px;color:#fff">${texto}</div>` +
       `</foreignObject></svg>`,
   )
 }
