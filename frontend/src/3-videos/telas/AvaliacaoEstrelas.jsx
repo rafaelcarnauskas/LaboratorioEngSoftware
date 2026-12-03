@@ -107,7 +107,9 @@ export default function AvaliacaoEstrelas({
         </button>
       )}
       <div className="finds-rating-comment">
-        <label htmlFor={idComentario}>Comentário (opcional)</label>
+        {/* Na tela aparece só "Comentário"; o complemento oculto distingue este campo do
+            campo "Comentário" do painel de comentários do Finds para leitores de tela. */}
+        <label htmlFor={idComentario}>Comentário<span className="finds-visually-hidden"> da avaliação</span></label>
         <textarea
           id={idComentario}
           maxLength={MAX_COMENTARIO}

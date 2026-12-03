@@ -120,7 +120,7 @@ describe('MinhasAvaliacoes', () => {
 })
 
 describe('AvaliacaoEstrelas: comentário', () => {
-  const campo = () => screen.getByLabelText('Comentário (opcional)')
+  const campo = () => screen.getByLabelText('Comentário da avaliação')
   const salvar = () => screen.getByRole('button', { name: 'Salvar comentário' })
 
   it('sem nota o botão fica desabilitado; com nota salva o texto com a mesma nota', async () => {
