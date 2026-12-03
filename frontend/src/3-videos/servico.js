@@ -73,6 +73,13 @@ export const removerAvaliacao = (id) => chamar(`${caminhoVideo(id)}/avaliacao`, 
 
 export const minhasAvaliacoes = () => chamar('/videos/avaliacoes/minhas')
 
+// Comentários do vídeo: lista (mais recentes primeiro) e publicação.
+export const listarComentarios = (id) => chamar(`${caminhoVideo(id)}/comentarios`)
+export const comentarVideo = (id, texto) => chamar(`${caminhoVideo(id)}/comentarios`, { method: 'POST', body: { text: texto } })
+
+// Nos testes de unidade não há back: o painel de comentários funciona só na memória.
+export const comentariosNaApi = import.meta.env.MODE !== 'test'
+
 // Gestão do banco de vídeos (administrador; editar/remover também pelo autor do vídeo).
 export const criarVideo = (campos) => chamar('/videos', { method: 'POST', body: campos })
 

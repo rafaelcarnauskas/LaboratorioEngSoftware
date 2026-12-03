@@ -236,3 +236,18 @@
 .search-video-body > .search-video-summary { display: -webkit-box; margin: 0 0 8px; overflow: hidden; color: #d4dcea; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 .search-video-creator { align-self: flex-start; margin: 0 0 19px; padding: 0; border: 0; background: none; color: #b0bdcf; font: inherit; font-size: 0.68rem; cursor: pointer; text-decoration: underline; }
 .search-author-filter { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+
+/* O card abre o vídeo no Finds: capa e título são botões. */
+button.search-video-art { width: 100%; padding: 0; border: 0; font: inherit; cursor: pointer; }
+button.search-video-art:disabled { cursor: default; }
+button.search-video-art:focus-visible { outline: 2px solid #f2b844; outline-offset: -2px; }
+.search-video-play {
+  position: absolute; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: #f2b844e6; color: #1f2737; font-size: 1.05rem; padding-left: 3px;
+  opacity: 0; transform: scale(0.85); transition: opacity 180ms ease, transform 180ms ease;
+}
+button.search-video-art:not(:disabled):hover .search-video-play,
+button.search-video-art:focus-visible .search-video-play { opacity: 1; transform: scale(1); }
+button.search-video-art:disabled .search-video-play { display: none; }
+.search-video-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.search-video-title:hover, .search-video-title:focus-visible { color: #f2b844; text-decoration: underline; text-underline-offset: 3px; }

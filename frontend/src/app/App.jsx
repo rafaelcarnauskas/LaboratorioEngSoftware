@@ -164,8 +164,9 @@ function App() {
     let ativo = true
     carregarCatalogo({ aindaValido: () => ativo })
       .catch(() => null)
-      .finally(() => {
-        if (ativo) setCatalogo((atual) => ({ status: 'pronto', versao: atual.versao + 1 }))
+      .then((resultado) => {
+        const falhou = !resultado || !resultado.videos || !resultado.comunidades
+        if (ativo) setCatalogo((atual) => ({ status: 'pronto', versao: atual.versao + 1, falhou }))
       })
     return () => {
       ativo = false
@@ -530,9 +531,9 @@ function App() {
       case 'Home': return renderHome()
       case 'History': return <History events={events} onClearHistory={clearHistory} onOpenFind={openFinds} onOpenCommunity={openCommunity} />
       case 'Profile': return <Profile path={profilePath} onNavigate={navigateProfile} onSignOut={handleSignOut} events={events} clearHistory={clearHistory} myTime={myTime} onCatalogoMudou={recarregarCatalogo} />
-      case 'Search': return <SearchView videos={videoCatalog} lists={lists} onListsChange={updateLists} storageError={storageError} />
+      case 'Search': return <SearchView videos={videoCatalog} lists={lists} onListsChange={updateLists} storageError={storageError} onOpenFind={openFinds} />
       case 'Community': return <CommunityView memberships={memberships} onJoin={handleJoinCommunity} onLeave={leaveCommunity} onOpenCommunity={(communityId) => openCommunity(communityId)} storageError={communityApiError || communityStorageError} />
-      case 'Lists': return <ListsView lists={lists} onListsChange={updateLists} availableVideos={videoCatalog} storageError={storageError} />
+      case 'Lists': return <ListsView lists={lists} onListsChange={updateLists} availableVideos={videoCatalog} storageError={storageError} onOpenFind={openFinds} />
       default: return renderHome()
     }
   }
@@ -570,6 +571,12 @@ function App() {
         {/* Histórico e preferências de tempo não têm tela dona do próprio erro,
             então as falhas de armazenamento aparecem aqui, no mesmo padrão
             visual do erro de listas. */}
+        {catalogo.falhou && (
+          <div className="shell-storage-error shell-catalogo-falhou" role="alert">
+            <span>Não foi possível carregar os vídeos e as comunidades agora.</span>
+            <button type="button" onClick={reiniciarCatalogo}>Tentar de novo</button>
+          </div>
+        )}
         {historyStorageError && <p className="shell-storage-error" role="alert">{historyStorageError}</p>}
         {myTime.storageError && <p className="shell-storage-error" role="alert">{myTime.storageError}</p>}
         {renderActiveContent()}

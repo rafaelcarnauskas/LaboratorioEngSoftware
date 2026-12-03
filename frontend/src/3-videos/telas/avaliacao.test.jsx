@@ -119,77 +119,24 @@ describe('MinhasAvaliacoes', () => {
   })
 })
 
-describe('AvaliacaoEstrelas: comentário', () => {
-  const campo = () => screen.getByLabelText('Comentário da avaliação')
-  const salvar = () => screen.getByRole('button', { name: 'Salvar comentário' })
-
-  it('sem nota o botão fica desabilitado; com nota salva o texto com a mesma nota', async () => {
-    const fetchMock = mockarRotas({
-      [PUT]: (init) => {
-        const { comentario } = JSON.parse(init.body)
-        return [200, video({ mediaAvaliacao: 3, totalAvaliacoes: 1, minhaAvaliacao: 3, meuComentario: comentario?.trim() ?? null })]
-      },
-    })
-    const user = userEvent.setup()
-    render(<AvaliacaoEstrelas videoId="sports-1" />)
-    expect(campo().getAttribute('maxLength')).toBe('500')
-    await user.type(campo(), 'x')
-    expect(salvar().disabled).toBe(true)
-
-    cleanup()
-    render(<AvaliacaoEstrelas videoId="sports-1" media={3} total={1} minha={3} />)
-    expect(salvar().disabled).toBe(true) // rascunho igual ao salvo
-    await user.type(campo(), '  Muito bom  ')
-    await user.click(salvar())
-
-    await waitFor(() => expect(campo().value).toBe('Muito bom'))
-    expect(chamadasDe(fetchMock, PUT).at(-1).body).toEqual({ nota: 3, comentario: 'Muito bom' })
-    expect(salvar().disabled).toBe(true)
+describe('AvaliacaoEstrelas: sem campo de texto', () => {
+  it('sobre o vídeo só há as estrelas (o texto vai no painel de comentários)', () => {
+    render(<AvaliacaoEstrelas videoId="sports-1" media={3} total={1} minha={3} comentario="salvo" />)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Salvar comentário' })).toBeNull()
   })
 
-  it('trocar a nota mantém o comentário salvo, não o rascunho', async () => {
+  it('trocar a nota mantém o comentário de avaliação já salvo', async () => {
     const fetchMock = mockarRotas({
       [PUT]: (init) => [200, video({ mediaAvaliacao: 5, totalAvaliacoes: 1, minhaAvaliacao: 5,
         meuComentario: JSON.parse(init.body).comentario ?? null })],
     })
     const user = userEvent.setup()
     render(<AvaliacaoEstrelas videoId="sports-1" media={3} total={1} minha={3} comentario="salvo" />)
-    expect(campo().value).toBe('salvo')
-    await user.type(campo(), ' e não confirmado')
     await user.click(screen.getByRole('radio', { name: '5 estrelas' }))
 
     await waitFor(() => expect(screen.getByRole('radio', { name: '5 estrelas' }).getAttribute('aria-checked')).toBe('true'))
     expect(chamadasDe(fetchMock, PUT).at(-1).body).toEqual({ nota: 5, comentario: 'salvo' })
-  })
-
-  it('texto digitado antes da 1ª nota vai junto no primeiro clique na estrela', async () => {
-    const fetchMock = mockarRotas({
-      [PUT]: (init) => [200, video({ mediaAvaliacao: 4, totalAvaliacoes: 1, minhaAvaliacao: 4,
-        meuComentario: JSON.parse(init.body).comentario?.trim() ?? null })],
-    })
-    const user = userEvent.setup()
-    render(<AvaliacaoEstrelas videoId="sports-1" />)
-    await user.type(campo(), '  Antes da nota  ')
-    await user.click(screen.getByRole('radio', { name: '4 estrelas' }))
-
-    await waitFor(() => expect(campo().value).toBe('Antes da nota'))
-    expect(chamadasDe(fetchMock, PUT).at(-1).body).toEqual({ nota: 4, comentario: 'Antes da nota' })
-    expect(salvar().disabled).toBe(true)
-  })
-
-  it('campo vazio + salvar remove o comentário (PUT só com a nota)', async () => {
-    const fetchMock = mockarRotas({
-      [PUT]: () => [200, video({ mediaAvaliacao: 4, totalAvaliacoes: 1, minhaAvaliacao: 4, meuComentario: null })],
-    })
-    const user = userEvent.setup()
-    const onAvaliado = vi.fn()
-    render(<AvaliacaoEstrelas videoId="sports-1" media={4} total={1} minha={4} comentario="antigo" onAvaliado={onAvaliado} />)
-    await user.clear(campo())
-    await user.click(salvar())
-
-    await waitFor(() => expect(onAvaliado).toHaveBeenCalled())
-    expect(chamadasDe(fetchMock, PUT).at(-1).body).toEqual({ nota: 4 })
-    expect(campo().value).toBe('')
   })
 })
 

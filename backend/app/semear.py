@@ -50,7 +50,7 @@ class VideoDemo(NamedTuple):
     legenda: str
     duracao_segundos: int
     thumbnail_url: str | None
-    recente: bool  # "1 hour ago" no catálogo antigo; os outros, "1 day ago"
+    recente: bool  # "há 1 hora" no catálogo antigo; os outros, "há 1 dia"
 
 
 # Mesmo catálogo que ficava em memória (MockVideoRepository), na mesma ordem.

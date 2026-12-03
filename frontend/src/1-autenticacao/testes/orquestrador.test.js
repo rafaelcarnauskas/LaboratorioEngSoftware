@@ -226,7 +226,7 @@ describe('logIn e signUp', () => {
 
   it('signUp com 409 rejeita com ErroConflito e não salva nada', async () => {
     fetchMock.mockResolvedValueOnce(
-      respostaErro(409, 'email_em_uso', 'An account with this email already exists.'),
+      respostaErro(409, 'email_em_uso', 'Já existe uma conta com este e-mail.'),
     )
 
     const erro = await signUp({ name: 'Victor', email: 'victor@email.com', password: 'choosen123' }).catch(
@@ -235,7 +235,7 @@ describe('logIn e signUp', () => {
 
     expect(erro).toBeInstanceOf(ErroConflito)
     expect(erro.code).toBe('email_em_uso')
-    expect(mensagemDeErro(erro)).toBe('An account with this email already exists.')
+    expect(mensagemDeErro(erro)).toBe('Já existe uma conta com este e-mail.')
     expect(stub.snapshot()).toEqual({})
   })
 

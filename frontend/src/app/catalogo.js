@@ -1,8 +1,8 @@
 // Carrega o catálogo de vídeos e de comunidades da API depois do login.
 //
 // As telas leem `finds` e `communities` de forma síncrona; aqui as duas listas
-// são trocadas pelo conteúdo do banco. Se o backend não responder, cada lista
-// fica com os dados de exemplo do próprio front.
+// são trocadas pelo conteúdo do banco. Se o backend não responder, a lista fica
+// vazia (nada de dados de exemplo na tela) e o App oferece "Tentar de novo".
 import { buscarComunidades, paraComunidade } from '../2-comunidades/servico'
 import { communities, substituirComunidades } from '../2-comunidades/modelo/communities'
 import { buscarVideos, paraFind } from '../3-videos/servico'
@@ -35,7 +35,8 @@ export async function carregarCatalogo({ aindaValido = () => true } = {}) {
   if (resultado.videos) {
     substituirFinds(videos.value.map((video) => paraFind(video, findsLocais.get(video.id))))
   } else {
-    console.warn('Catálogo de vídeos da API indisponível; usando os dados de exemplo.', videos.reason)
+    console.warn('Catálogo de vídeos da API indisponível.', videos.reason)
+    substituirFinds([])
   }
 
   if (resultado.comunidades) {
@@ -48,7 +49,8 @@ export async function carregarCatalogo({ aindaValido = () => true } = {}) {
       ),
     )
   } else {
-    console.warn('Catálogo de comunidades da API indisponível; usando os dados de exemplo.', comunidades.reason)
+    console.warn('Catálogo de comunidades da API indisponível.', comunidades.reason)
+    substituirComunidades([])
   }
 
   return resultado

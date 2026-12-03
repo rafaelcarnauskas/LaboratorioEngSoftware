@@ -93,4 +93,7 @@ def criar_engine(url):
     if url.startswith("sqlite"):
         extra = {"poolclass": StaticPool} if url in ("sqlite://", "sqlite:///:memory:") else {}
         return create_engine(url, connect_args={"check_same_thread": False}, **extra)
-    return create_engine(url, pool_pre_ping=True)
+    # Sem pool_pre_ping: no Render o banco fica longe e o teste de cada conexão era
+    # uma ida e volta a mais por requisição. Conexões paradas há mais de 4 min são
+    # trocadas antes de usar, para não pegar uma que o servidor já fechou.
+    return create_engine(url, pool_recycle=240, pool_use_lifo=True)

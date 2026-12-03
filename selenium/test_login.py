@@ -66,8 +66,8 @@ class TestLogin(unittest.TestCase):
             EC.visibility_of_element_located((By.ID, "login-email-error"))
         )
         erro_senha = self.driver.find_element(By.ID, "login-password-error")
-        self.assertEqual(erro_email.text, "Email is required.")
-        self.assertEqual(erro_senha.text, "Password is required.")
+        self.assertEqual(erro_email.text, "Informe o e-mail.")
+        self.assertEqual(erro_senha.text, "Informe a senha.")
         self.assertEqual(
             self.driver.find_element(By.ID, "login-email").get_attribute("aria-invalid"),
             "true",
@@ -83,7 +83,7 @@ class TestLogin(unittest.TestCase):
         erro_email = self.wait.until(
             EC.visibility_of_element_located((By.ID, "login-email-error"))
         )
-        self.assertEqual(erro_email.text, "Enter a valid email address.")
+        self.assertEqual(erro_email.text, "Informe um e-mail válido.")
 
     def test_senha_incorreta_exibe_aviso_e_nao_entra(self):
         self.entrar(EMAIL_TESTE, "senhaerrada")
@@ -93,7 +93,7 @@ class TestLogin(unittest.TestCase):
                 (By.CSS_SELECTOR, '[data-testid="login-erro"][role="alert"]')
             )
         )
-        self.assertEqual(aviso.text, "Incorrect email or password. Please try again.")
+        self.assertEqual(aviso.text, "E-mail ou senha incorretos. Tente novamente.")
         self.assertIsNone(
             self.driver.execute_script("return localStorage.getItem('choosen.session')")
         )

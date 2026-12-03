@@ -1,5 +1,8 @@
+import re
+import unicodedata
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.autenticacao.api import PerfilPublico, obter_usuario_atual
 from app.comunidades.modelo import Comunidade
@@ -35,7 +38,45 @@ class ParticipacaoResposta(BaseModel):
     mensagem: str
 
 
+class ComunidadeRequisicao(BaseModel):
+    """Corpo de criação e edição. Os nichos vêm só pelo nome; o id sai do nome."""
+
+    nome: str = Field(min_length=2, max_length=80)
+    descricao: str = Field(default="", max_length=500)
+    nichos: list[str] = Field(default_factory=list, max_length=20)
+
+
 router = APIRouter(prefix="/comunidades", tags=["comunidades"])
+
+
+def gerar_id(texto: str) -> str:
+    """``"Vida de Pet"`` -> ``"vida-de-pet"`` (sem acento, minúsculas, hífens)."""
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")[:80]
+
+
+def _exigir_admin(usuario: PerfilPublico) -> None:
+    if not usuario.is_system_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Só o administrador do sistema pode criar ou editar comunidades.")
+
+
+def _validar(requisicao: ComunidadeRequisicao) -> tuple[str, str, list[tuple[str, str]]]:
+    nome = requisicao.nome.strip()
+    if len(nome) < 2 or not gerar_id(nome):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Informe um nome com pelo menos 2 letras ou números.")
+    nichos: dict[str, str] = {}
+    for bruto in requisicao.nichos:
+        nome_nicho = bruto.strip()
+        nicho_id = gerar_id(nome_nicho)
+        if nicho_id and nicho_id not in nichos:
+            nichos[nicho_id] = nome_nicho[:80]
+    return nome, requisicao.descricao.strip(), list(nichos.items())
+
+
+def _nome_em_uso(servico: ServicoComunidades, nome: str, exceto: str | None = None) -> bool:
+    return any(c.nome.casefold() == nome.casefold() and c.id != exceto for c in servico.listar_comunidades())
 
 
 def obter_servico(request: Request) -> ServicoComunidades:
@@ -49,6 +90,57 @@ def _nao_encontrada(error: Exception) -> HTTPException:
 @router.get("", response_model=list[ComunidadeResposta])
 def listar_comunidades(servico: ServicoComunidades = Depends(obter_servico)) -> list[Comunidade]:
     return servico.listar_comunidades()
+
+
+@router.post("", response_model=ComunidadeResposta, status_code=status.HTTP_201_CREATED)
+def criar_comunidade(
+    requisicao: ComunidadeRequisicao,
+    usuario: PerfilPublico = Depends(obter_usuario_atual),
+    servico: ServicoComunidades = Depends(obter_servico),
+) -> Comunidade:
+    """Cria uma comunidade (só o administrador do sistema); publica ComunidadeCriada."""
+    _exigir_admin(usuario)
+    nome, descricao, nichos = _validar(requisicao)
+    comunidade_id = gerar_id(nome)
+    try:
+        servico.buscar_comunidade(comunidade_id)
+        existe = True
+    except ComunidadeNaoEncontradaError:
+        existe = False
+    if existe or _nome_em_uso(servico, nome):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Já existe uma comunidade com esse nome.")
+    # Nichos com o mesmo id em outra comunidade colidem na chave: prefixa com a comunidade.
+    nichos = [(f"{comunidade_id}-{nicho_id}", nome_nicho) for nicho_id, nome_nicho in nichos]
+    return servico.salvar_comunidade(comunidade_id, nome, descricao, nichos, criada_por=usuario.id)
+
+
+@router.put("/{comunidade_id}", response_model=ComunidadeResposta)
+def editar_comunidade(
+    comunidade_id: str,
+    requisicao: ComunidadeRequisicao,
+    usuario: PerfilPublico = Depends(obter_usuario_atual),
+    servico: ServicoComunidades = Depends(obter_servico),
+) -> Comunidade:
+    """Troca nome, descrição e nichos (só o administrador); publica ComunidadeAtualizada.
+
+    Nichos que já existiam mantêm o id (os vídeos continuam ligados a eles)."""
+    _exigir_admin(usuario)
+    try:
+        atual = servico.buscar_comunidade(comunidade_id)
+    except ComunidadeNaoEncontradaError as error:
+        raise _nao_encontrada(error) from error
+    nome, descricao, nichos = _validar(requisicao)
+    if _nome_em_uso(servico, nome, exceto=comunidade_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Já existe uma comunidade com esse nome.")
+    por_nome = {n.nome.casefold(): n.id for n in atual.nichos}
+    ids_atuais = {n.id for n in atual.nichos}
+    finais = []
+    for nicho_id, nome_nicho in nichos:
+        existente = por_nome.get(nome_nicho.casefold())
+        if existente is None:
+            existente = nicho_id if nicho_id in ids_atuais else f"{comunidade_id}-{nicho_id}"
+        finais.append((existente, nome_nicho))
+    return servico.salvar_comunidade(comunidade_id, nome, descricao, finais)
 
 
 @router.get("/{comunidade_id}", response_model=ComunidadeResposta)

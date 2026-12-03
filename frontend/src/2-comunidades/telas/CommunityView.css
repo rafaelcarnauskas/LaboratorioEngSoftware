@@ -190,3 +190,13 @@
   border-radius: 50%;
   background: currentColor;
 }
+
+/* Faixa com as capas dos vídeos da própria comunidade. */
+.community-card--com-capas { padding-top: 0; overflow: hidden; }
+.community-card-capas {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
+  height: 96px; margin: 0 -18px; cursor: pointer;
+  mask-image: linear-gradient(180deg, #000 55%, transparent);
+}
+.community-card-capas img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease; }
+.community-card:hover .community-card-capas img { transform: scale(1.04); }

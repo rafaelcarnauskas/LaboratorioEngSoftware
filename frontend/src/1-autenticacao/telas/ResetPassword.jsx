@@ -105,7 +105,7 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
   }
 
   return (
-    <main className="login-page" aria-label="Set a new Choosen password">
+    <main className="login-page" aria-label="Nova senha do Choosen">
       <div className="login-brand">
         <img src={logoMark} alt="" width="90" height="90" />
         <p className="login-brand-name">Choosen</p>
@@ -114,18 +114,17 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
       <section className="login-card" aria-labelledby="reset-title">
         <header className="login-header">
           <h1 id="reset-title">
-            {etapa === ETAPA_TOKEN_INVALIDO ? 'Reset link invalid' : 'Set a new password'}
+            {etapa === ETAPA_TOKEN_INVALIDO ? 'Link inválido' : 'Crie uma nova senha'}
           </h1>
           {etapa === ETAPA_FORMULARIO && (
-            <p>Choose a new password for your Choosen account.</p>
+            <p>Escolha uma nova senha para sua conta do Choosen.</p>
           )}
         </header>
 
         {etapa === ETAPA_TOKEN_INVALIDO && (
           <>
             <p className="login-banner" role="alert" data-testid="redefinir-token-invalido">
-              This password reset link is invalid or has expired. Request a new link to reset your
-              password.
+              Este link de redefinição é inválido ou expirou. Peça um novo link para trocar sua senha.
             </p>
             <button
               className="login-submit"
@@ -133,7 +132,7 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
               onClick={onGoToForgot}
               data-testid="ir-para-esqueci-senha"
             >
-              Request a new link
+              Pedir um novo link
             </button>
           </>
         )}
@@ -145,7 +144,7 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
               role="status"
               data-testid="redefinir-sucesso"
             >
-              Your password has been reset. You can now log in with your new password.
+              Sua senha foi redefinida. Agora você pode entrar com a nova senha.
             </p>
             <button
               className="login-submit"
@@ -153,7 +152,7 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
               onClick={onGoToLogin}
               data-testid="voltar-para-login"
             >
-              Back to log in
+              Voltar para o login
             </button>
           </>
         )}
@@ -168,7 +167,7 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
               )}
 
               <div className="login-field">
-                <label htmlFor="reset-password">New password</label>
+                <label htmlFor="reset-password">Nova senha</label>
                 <div className="login-input">
                   <input
                     id="reset-password"
@@ -190,14 +189,14 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
               </div>
 
               <div className="login-field">
-                <label htmlFor="reset-confirm-password">Confirm new password</label>
+                <label htmlFor="reset-confirm-password">Confirmar nova senha</label>
                 <div className="login-input">
                   <input
                     id="reset-confirm-password"
                     name="confirmPassword"
                     type="password"
                     autoComplete="new-password"
-                    placeholder="Repeat the new password"
+                    placeholder="Repita a nova senha"
                     value={confirmPassword}
                     onChange={handleConfirmChange}
                     aria-invalid={Boolean(fieldErrors.confirmPassword)}
@@ -220,19 +219,19 @@ function ResetPassword({ token, onGoToLogin, onGoToForgot }) {
                 disabled={enviando}
                 aria-busy={enviando}
               >
-                {enviando ? 'Saving…' : 'Reset password'}
+                {enviando ? 'Salvando…' : 'Redefinir senha'}
               </button>
             </form>
 
             <p className="login-signup">
-              Remembered it?{' '}
+              Lembrou a senha?{' '}
               <button
                 className="login-link login-link--strong"
                 type="button"
                 onClick={onGoToLogin}
                 data-testid="redefinir-cancelar"
               >
-                Back to log in
+                Voltar para o login
               </button>
             </p>
           </>

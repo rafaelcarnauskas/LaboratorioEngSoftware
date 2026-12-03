@@ -73,11 +73,13 @@ class TestFinds(unittest.TestCase):
         )
         self.assertEqual(mensagem.text, "Comentário publicado.")
 
+        # O comentário vai para o servidor e entra no topo, com o @ de quem está logado
+        # (os anteriores, de outras rodadas, continuam abaixo).
         comentarios = find.find_elements(
             By.CSS_SELECTOR, '[data-testid="lista-comentarios"] li'
         )
-        self.assertEqual(len(comentarios), 1)
-        self.assertEqual(comentarios[0].text, "mendesvictor Que jogo!")
+        self.assertGreaterEqual(len(comentarios), 1)
+        self.assertTrue(comentarios[0].text.startswith("victor Que jogo!"), comentarios[0].text)
 
         # Com a API real, o contador vem do Backend: só cresce um.
         self.assertEqual(int(contador.text), antes + 1)
@@ -88,6 +90,8 @@ class TestFinds(unittest.TestCase):
         find = self.driver.find_element(By.CSS_SELECTOR, PRIMEIRO_FIND)
         campo_comentario = self.abrir_comentarios(find)
 
+        seletor_itens = '[data-testid="lista-comentarios"] li'
+        antes = len(find.find_elements(By.CSS_SELECTOR, seletor_itens))
         find.find_element(By.CSS_SELECTOR, '[data-testid="acao-principal"]').click()
 
         mensagem = self.wait.until(
@@ -99,10 +103,7 @@ class TestFinds(unittest.TestCase):
         self.assertEqual(campo_comentario.get_attribute("aria-invalid"), "true")
 
         # Nenhum comentário foi adicionado.
-        self.assertEqual(
-            len(find.find_elements(By.CSS_SELECTOR, '[data-testid="lista-comentarios"] li')),
-            0,
-        )
+        self.assertEqual(len(find.find_elements(By.CSS_SELECTOR, seletor_itens)), antes)
 
     def test_seta_para_baixo_mostra_proximo_video(self):
         self.driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ARROW_DOWN)

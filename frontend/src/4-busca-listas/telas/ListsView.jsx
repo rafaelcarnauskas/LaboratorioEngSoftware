@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { findsById } from '../../3-videos/modelo/findsIndex'
+import { resolveCategory } from '../modelo/categories'
+import { fotoDoVideo } from '../modelo/fotoDoVideo'
 import './ListsView.css'
 
 // `tone` é valor interno persistido em `choosen.lists.v1`: só o `name` é texto
@@ -101,7 +104,7 @@ function VideoPicker({ videos, onAdd, onClose }) {
   return (
     <Modal title="Adicionar vídeos" onClose={onClose}>
       <form className="lists-form" onSubmit={(event) => { event.preventDefault(); if (selected.length) onAdd(selected) }}>
-        <p className="lists-hint">Escolha na coleção de vídeos de demonstração.</p>
+        <p className="lists-hint">Escolha entre os vídeos publicados no Choosen.</p>
         <div className="lists-video-picker">
           {videos.map((video) => (
             <label className="lists-picker-option" key={video.id}>
@@ -120,7 +123,7 @@ function VideoPicker({ videos, onAdd, onClose }) {
   )
 }
 
-export default function ListsView({ lists, onListsChange, availableVideos, storageError }) {
+export default function ListsView({ lists, onListsChange, availableVideos, storageError, onOpenFind }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('recent')
   const [selectedId, setSelectedId] = useState(null)
@@ -137,6 +140,13 @@ export default function ListsView({ lists, onListsChange, availableVideos, stora
   })
 
   useEffect(() => { headingRef.current?.focus() }, [selectedId])
+  // O vídeo abre no Finds da comunidade dele, como na Home e na Busca.
+  const podeAbrir = (videoId) => Boolean(onOpenFind && findsById.get(videoId)?.communityId)
+  const abrir = (videoId) => {
+    const find = findsById.get(videoId)
+    if (find?.communityId) onOpenFind(find.communityId, find.id)
+  }
+  const capaDaLista = (list) => list.videoIds.map((id) => fotoDoVideo(id)).find(Boolean) ?? null
 
   function saveList(fields) {
     const editing = modal?.list
@@ -200,8 +210,13 @@ export default function ListsView({ lists, onListsChange, availableVideos, stora
           <div className="lists-video-list">
             {videosFor(selectedList).map((video) => (
               <article className="lists-video-row" key={video.id}>
-                <div className="lists-video-thumb" style={{ '--list-color': colorFor(selectedList.tone) }}><Icon name="video" size={30} /><span>{video.duration}</span></div>
-                <div className="lists-video-copy"><small>{video.category}</small><h2>{video.title}</h2><p>{video.creator}</p></div>
+                <button className="lists-video-open" type="button" onClick={() => abrir(video.id)} disabled={!podeAbrir(video.id)} aria-label={`Assistir ${video.title}`}>
+                  <div className="lists-video-thumb" style={{ '--list-color': colorFor(selectedList.tone) }}>
+                    {fotoDoVideo(video.id) ? <img src={fotoDoVideo(video.id)} alt="" loading="lazy" /> : <Icon name="video" size={30} />}
+                    <span>{video.duration}</span>
+                  </div>
+                  <div className="lists-video-copy"><small>{resolveCategory(video.category)?.label ?? video.category}</small><h2>{video.title}</h2><p>{video.creator}</p></div>
+                </button>
                 <button className="lists-icon-button" type="button" aria-label={`Remover ${video.title} da lista`} onClick={() => updateVideos(selectedList.videoIds.filter((id) => id !== video.id), `“${video.title}” removido desta lista.`)}><Icon name="close" size={18} /></button>
               </article>
             ))}
@@ -214,7 +229,7 @@ export default function ListsView({ lists, onListsChange, availableVideos, stora
           {matchingLists.map((list) => (
             <article className="list-card" key={list.id}>
               <button className="list-card-open" type="button" aria-label={`Abrir ${list.name}`} onClick={() => { setSelectedId(list.id); setNotice('') }}>
-                <div className="list-cover" style={{ '--list-color': colorFor(list.tone) }}><Icon name="list" size={48} /><span className="list-cover-count"><Icon name="video" size={13} /> {videoCount(videosFor(list).length)}</span></div>
+                <div className="list-cover" style={{ '--list-color': colorFor(list.tone) }}>{capaDaLista(list) ? <img className="list-cover-photo" src={capaDaLista(list)} alt="" loading="lazy" /> : <Icon name="list" size={48} />}<span className="list-cover-count"><Icon name="video" size={13} /> {videoCount(videosFor(list).length)}</span></div>
                 <div className="list-card-copy"><h2>{list.name}</h2><p>{list.description || 'Suas próximas descobertas começam aqui.'}</p></div>
               </button>
               <div className="list-card-footer"><span>Coleção pessoal</span><button className="lists-icon-button" type="button" aria-label={`Editar ${list.name}`} onClick={() => setModal({ type: 'edit', list })}><Icon name="edit" size={16} /></button></div>
@@ -223,7 +238,7 @@ export default function ListsView({ lists, onListsChange, availableVideos, stora
           {!query.trim() && <button className="list-create-card" type="button" onClick={() => setModal({ type: 'create' })}><Icon name="plus" size={30} /><strong>Abra espaço para mais</strong><span>Criar uma nova lista</span></button>}
         </div>
       ) : (
-        <div className="lists-empty"><Icon name={query.trim() ? 'search' : 'list'} size={40} /><h2>{query.trim() ? 'Nenhuma lista encontrada' : 'Sua próxima coleção começa aqui'}</h2><p>{query.trim() ? `Nenhuma lista corresponde a “${query.trim()}”. Tente outro nome.` : 'Guarde suas descobertas favoritas juntas na sua primeira lista.'}</p><button className="lists-primary-button" type="button" onClick={() => query.trim() ? setQuery('') : setModal({ type: 'create' })}>{query.trim() ? 'Limpar busca' : 'Criar sua primeira lista'}</button></div>
+        <div className="lists-empty"><Icon name={query.trim() ? 'search' : 'list'} size={40} /><h2>{query.trim() ? 'Nenhuma lista encontrada' : 'Sua próxima coleção começa aqui'}</h2><p>{query.trim() ? `Nenhuma lista corresponde a “${query.trim()}”. Tente outro nome.` : 'Salve vídeos da Busca ou do Finds para montar sua primeira lista.'}</p><button className="lists-primary-button" type="button" onClick={() => query.trim() ? setQuery('') : setModal({ type: 'create' })}>{query.trim() ? 'Limpar busca' : 'Criar sua primeira lista'}</button></div>
       )}
 
       {(modal?.type === 'create' || modal?.type === 'edit') && <ListForm list={modal.list} onSave={saveList} onClose={() => setModal(null)} />}

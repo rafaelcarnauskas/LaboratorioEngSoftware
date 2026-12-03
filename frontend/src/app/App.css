@@ -3864,3 +3864,31 @@
 .faixa-conexao--voltou {
   background: #1d6b3a;
 }
+
+/* Catálogo indisponível: aviso com nova tentativa (em vez de dados de exemplo). */
+.shell-catalogo-falhou { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.shell-catalogo-falhou button {
+  min-height: 34px; padding: 0 14px; border: 1px solid #f2b844; border-radius: 999px;
+  background: transparent; color: #f2b844; font: inherit; font-weight: 650; cursor: pointer;
+}
+.shell-catalogo-falhou button:hover { background: #f2b8441f; }
+
+/* Administrar comunidades: item "Nova comunidade", nichos e erro. */
+.manage-community-icon--nova { display: grid; place-items: center; border: 1px dashed #f2b844; background: transparent; color: #f2b844; font-weight: 700; }
+.manage-community-item--nova strong { color: #f2b844; }
+.manage-niche-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; padding: 0; list-style: none; }
+.manage-niche-chips li { padding: 4px 10px; border: 1px solid #f2b84466; border-radius: 999px; color: #f6d690; font-size: 0.68rem; }
+.manage-field small { color: #9aa8bd; font-weight: 400; }
+.manage-save-button:disabled { opacity: 0.6; cursor: progress; }
+.manage-community-error {
+  margin: 12px 0 0; padding: 10px 12px; border: 1px solid #b9777d; border-radius: 8px;
+  background: rgba(177, 79, 91, 0.14); color: #ffbdc2; font-size: 0.72rem;
+}
+
+/* Itens do Perfil ainda sem servidor. */
+.profile-action--em-breve { cursor: default; opacity: 0.62; }
+.profile-action--em-breve:hover { transform: none; }
+.profile-action-badge {
+  margin-left: auto; padding: 3px 8px; border: 1px solid #9aa8bd66; border-radius: 999px;
+  color: #c3cddb; font-size: 0.6rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+}

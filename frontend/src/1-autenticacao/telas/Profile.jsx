@@ -33,7 +33,7 @@ const profileRoutes = {
   '/profile/whatsapp-alerts': { title: 'Alertas no WhatsApp' },
   '/profile/system-admin': { title: 'Administrador do sistema' },
   '/profile/ratings': { title: 'Minhas avaliações' },
-  '/profile/videos': { title: 'Gestão de vídeos' },
+  '/profile/videos': { title: 'Administrar vídeos' },
   '/profile/publicar': { title: 'Publicar vídeo' },
   '/profile/sign-out': { title: 'Sair' },
 }
@@ -149,7 +149,7 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
         <div className="profile-subpage" aria-busy={carga.status === 'carregando'}>
           <button className="profile-back-button" type="button" onClick={() => onNavigate('/profile')}>← Voltar ao perfil</button>
           <p className="profile-eyebrow">ADMINISTRAÇÃO</p>
-          <h1>Gestão de vídeos</h1>
+          <h1>Administrar vídeos</h1>
           {carga.perfil ? <p role="alert">Você não tem permissão para gerenciar vídeos.</p> : <ProfileLoadState carga={carga} />}
         </div>
       )
@@ -233,6 +233,7 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
         initialCommunityId={managedCommunityId}
         onBack={() => onNavigate('/profile')}
         onOpenSystemAdmin={() => onNavigate('/profile/system-admin')}
+        onCatalogoMudou={onCatalogoMudou}
       />
     )
   }
@@ -343,7 +344,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                       <ProfileLink className="admin-button profile-system-admin-button" icon="escudo" label="Administração do sistema" onClick={() => onNavigate('/profile/system-admin')} />
                     )}
                     {profile.isSystemAdmin && (
-                      <ProfileLink className="admin-button profile-system-admin-button" icon="filme" label="Gestão de vídeos" onClick={() => onNavigate('/profile/videos')} />
+                      <ProfileLink className="admin-button profile-system-admin-button" icon="filme" label="Administrar vídeos" onClick={() => onNavigate('/profile/videos')} />
                     )}
                     {profile.isSystemAdmin && (
                       <ProfileLink className="admin-button profile-system-admin-button" icon="envelope" label="Caixa de saída" onClick={() => onNavigate('/profile/caixa-de-saida')} />
@@ -377,12 +378,12 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
           <ProfileSection id="profile-plan" title="PLANO">
             <ProfileAction icon="plano" label="Meu plano" onClick={() => onNavigate('/profile/plan')} />
             <ProfileAction icon="fatura" label="Faturas" onClick={() => onNavigate('/profile/faturas')} />
-            <ProfileAction icon="grupo" label="Configurações do grupo" onClick={() => onNavigate('/profile/group-settings')} />
+            <ProfileAction icon="grupo" label="Configurações do grupo" emBreve />
           </ProfileSection>
 
           <ProfileSection id="profile-preferences" title="PREFERÊNCIAS">
-            <ProfileAction icon="sino" label="Notificações" onClick={() => onNavigate('/profile/notifications')} />
-            <ProfileAction icon="mensagem" label="Alertas no WhatsApp" onClick={() => onNavigate('/profile/whatsapp-alerts')} />
+            <ProfileAction icon="sino" label="Notificações" emBreve />
+            <ProfileAction icon="mensagem" label="Alertas no WhatsApp" emBreve />
           </ProfileSection>
         </div>
       </div>
@@ -422,18 +423,22 @@ function ProfileSection({ id, title, children }) {
   )
 }
 
-function ProfileAction({ className = '', icon, label, onClick, busy = false }) {
+// `emBreve`: recurso ainda sem servidor; aparece no menu, mas não abre.
+function ProfileAction({ className = '', icon, label, onClick, busy = false, emBreve = false }) {
   return (
     <button
-      className={`profile-action ${className}`.trim()}
+      className={`profile-action${emBreve ? ' profile-action--em-breve' : ''} ${className}`.trim()}
       type="button"
       onClick={onClick}
-      disabled={busy}
+      disabled={busy || emBreve}
       aria-busy={busy}
+      aria-label={emBreve ? `${label} (em breve)` : undefined}
     >
       <span className="profile-action-icon" aria-hidden="true"><Icone nome={icon} tamanho={17} /></span>
       <span>{label}</span>
-      <span className="profile-action-arrow" aria-hidden="true"><Icone nome="seta" tamanho={16} /></span>
+      {emBreve
+        ? <span className="profile-action-badge" aria-hidden="true">Em breve</span>
+        : <span className="profile-action-arrow" aria-hidden="true"><Icone nome="seta" tamanho={16} /></span>}
     </button>
   )
 }

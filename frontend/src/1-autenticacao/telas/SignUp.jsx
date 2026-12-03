@@ -6,8 +6,8 @@ import './Login.css'
 
 const MIN_PASSWORD_LENGTH = 8
 
-const MENSAGEM_EMAIL_EM_USO = 'An account with this email already exists.'
-const MENSAGEM_CAMPO_INVALIDO = 'Some of the information is invalid. Please check your details and try again.'
+const MENSAGEM_EMAIL_EM_USO = 'Já existe uma conta com este e-mail.'
+const MENSAGEM_CAMPO_INVALIDO = 'Alguns dados estão inválidos. Confira e tente novamente.'
 
 const emptyForm = { name: '', email: '', password: '', confirmPassword: '', objective: '' }
 
@@ -15,21 +15,21 @@ const emptyForm = { name: '', email: '', password: '', confirmPassword: '', obje
 function validateLocal(form) {
   const errors = {}
 
-  if (!form.name.trim()) errors.name = 'Name is required.'
+  if (!form.name.trim()) errors.name = 'Informe o nome.'
 
-  if (!form.email.trim()) errors.email = 'Email is required.'
-  else if (!isValidEmail(form.email)) errors.email = 'Enter a valid email address.'
+  if (!form.email.trim()) errors.email = 'Informe o e-mail.'
+  else if (!isValidEmail(form.email)) errors.email = 'Informe um e-mail válido.'
 
-  if (!form.password) errors.password = 'Password is required.'
+  if (!form.password) errors.password = 'Informe a senha.'
   else if (form.password.length < MIN_PASSWORD_LENGTH) {
-    errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+    errors.password = `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`
   }
 
-  if (!form.confirmPassword) errors.confirmPassword = 'Please confirm your password.'
-  else if (form.confirmPassword !== form.password) errors.confirmPassword = 'Passwords do not match.'
+  if (!form.confirmPassword) errors.confirmPassword = 'Confirme a senha.'
+  else if (form.confirmPassword !== form.password) errors.confirmPassword = 'As senhas não conferem.'
 
   // Obrigatório só na tela (F6); na API é opcional.
-  if (!ehObjetivo(form.objective)) errors.objective = 'Choose what you want from Choosen.'
+  if (!ehObjetivo(form.objective)) errors.objective = 'Escolha o que você quer do Choosen.'
 
   return errors
 }
@@ -148,7 +148,7 @@ function SignUp({ onSignUp, onGoToLogin }) {
   }
 
   return (
-    <main className="login-page" aria-label="Create your Choosen account">
+    <main className="login-page" aria-label="Criar sua conta no Choosen">
       <div className="login-brand">
         <img src={logoMark} alt="" width="90" height="90" />
         <p className="login-brand-name">Choosen</p>
@@ -156,8 +156,8 @@ function SignUp({ onSignUp, onGoToLogin }) {
 
       <section className="login-card" aria-labelledby="signup-title">
         <header className="login-header">
-          <h1 id="signup-title">Create your account</h1>
-          <p>Choose what you watch, with communities you care about.</p>
+          <h1 id="signup-title">Crie sua conta</h1>
+          <p>Escolha o que assistir, com as comunidades que importam para você.</p>
         </header>
 
         <form className="login-form" noValidate onSubmit={handleSubmit}>
@@ -170,10 +170,10 @@ function SignUp({ onSignUp, onGoToLogin }) {
           <Field
             id="signup-name"
             name="name"
-            label="Name"
+            label="Nome"
             type="text"
             autoComplete="name"
-            placeholder="Your name"
+            placeholder="Seu nome"
             value={form.name}
             onChange={handleChange}
             error={fieldErrors.name}
@@ -182,7 +182,7 @@ function SignUp({ onSignUp, onGoToLogin }) {
           <Field
             id="signup-email"
             name="email"
-            label="Email"
+            label="E-mail"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
@@ -194,10 +194,10 @@ function SignUp({ onSignUp, onGoToLogin }) {
           <Field
             id="signup-password"
             name="password"
-            label="Password"
+            label="Senha"
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
-            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            placeholder={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`}
             value={form.password}
             onChange={handleChange}
             error={fieldErrors.password}
@@ -208,24 +208,24 @@ function SignUp({ onSignUp, onGoToLogin }) {
               onClick={() => setShowPassword(!showPassword)}
               aria-pressed={showPassword}
             >
-              {showPassword ? 'Hide' : 'Show'}
+              {showPassword ? 'Ocultar' : 'Mostrar'}
             </button>
           </Field>
 
           <Field
             id="signup-confirm-password"
             name="confirmPassword"
-            label="Confirm password"
+            label="Confirmar senha"
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
-            placeholder="Repeat your password"
+            placeholder="Repita a senha"
             value={form.confirmPassword}
             onChange={handleChange}
             error={fieldErrors.confirmPassword}
           />
 
           <div className="login-field">
-            <label htmlFor="signup-objective">What do you want from Choosen?</label>
+            <label htmlFor="signup-objective">O que você quer do Choosen?</label>
             <div className="login-input">
               <select
                 id="signup-objective"
@@ -235,7 +235,7 @@ function SignUp({ onSignUp, onGoToLogin }) {
                 aria-invalid={Boolean(fieldErrors.objective)}
                 aria-describedby={fieldErrors.objective ? 'signup-objective-error' : undefined}
               >
-                <option value="">Choose one</option>
+                <option value="">Escolha uma opção</option>
                 {OBJETIVOS.map((o) => <option key={o.valor} value={o.valor}>{o.label}</option>)}
               </select>
             </div>
@@ -251,19 +251,19 @@ function SignUp({ onSignUp, onGoToLogin }) {
             disabled={enviando}
             aria-busy={enviando}
           >
-            {enviando ? 'Creating account…' : 'Create account'}
+            {enviando ? 'Criando conta…' : 'Criar conta'}
           </button>
         </form>
 
         <p className="login-signup">
-          Already have an account?{' '}
+          Já tem conta?{' '}
           <button
             className="login-link login-link--strong"
             type="button"
             onClick={onGoToLogin}
             data-testid="ir-para-login"
           >
-            Log in
+            Entrar
           </button>
         </p>
       </section>

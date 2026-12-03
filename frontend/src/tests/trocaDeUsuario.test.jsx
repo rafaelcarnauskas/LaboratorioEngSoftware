@@ -57,7 +57,7 @@ it('sair e entrar com outro usuário não mostra a nota do anterior', { timeout:
   await screen.findByRole('heading', { name: /^Olá, Victor/ }, ESPERA)
   await user.click(screen.getByRole('button', { name: 'Perfil' }))
   await user.click(await screen.findByRole('button', { name: 'Sair' }))
-  await screen.findByRole('heading', { name: 'Welcome back' }, ESPERA)
+  await screen.findByRole('heading', { name: 'Bem-vindo de volta' }, ESPERA)
   expect(findsById.get('sports-1')).toMatchObject({ minhaAvaliacao: null, meuComentario: null })
 
   await user.type(document.getElementById('login-email'), 'bia@exemplo.com')
