@@ -63,8 +63,12 @@ class Barramento(Protocol):
 class Outbox:
     """Grava as mensagens de um serviço no banco próprio e as publica depois do commit."""
 
-    def __init__(self, servico_id: str, fabrica: sessionmaker, modelo, barramento: Barramento) -> None:
+    def __init__(self, servico_id: str, fabrica: sessionmaker, modelo, barramento: Barramento,
+                 em_segundo_plano: bool = False) -> None:
         self.servico_id = servico_id
+        # Em segundo plano o pedido HTTP não espera a entrega: com o banco longe do
+        # servidor, entregar a dois assinantes custa dezenas de idas e voltas.
+        self.em_segundo_plano = em_segundo_plano
         self._fabrica = fabrica
         self._modelo = modelo
         self._barramento = barramento
@@ -106,6 +110,12 @@ class Outbox:
                             linha.publicada_em = agora_utc()
                     publicadas += 1
 
+    def _publicar_sem_lancar(self) -> None:
+        try:
+            self.publicar_pendentes()
+        except Exception as erro:  # noqa: BLE001 - fica pendente para a próxima publicação
+            logger.warning("Outbox de %s não publicou (%s); fica pendente.", self.servico_id, type(erro).__name__)
+
     def _proximo_lote(self) -> list[Mensagem]:
         with self._fabrica() as sessao:
             linhas = sessao.scalars(
@@ -136,7 +146,11 @@ class Outbox:
             if transacao.parent is not None:
                 return
             if sessao.info.pop(_CHAVE_PUBLICAR, False):
-                self.publicar_pendentes()
+                if self.em_segundo_plano:
+                    threading.Thread(target=self._publicar_sem_lancar, daemon=True,
+                                     name=f"outbox-{self.servico_id}").start()
+                else:
+                    self.publicar_pendentes()
 
         event.listen(self._fabrica, "after_commit", _apos_commit)
         event.listen(self._fabrica, "after_soft_rollback", _apos_rollback)
