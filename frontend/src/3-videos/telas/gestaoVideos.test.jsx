@@ -29,30 +29,36 @@ afterEach(() => {
 const lista = () => screen.findByRole('list', { name: 'Vídeos cadastrados' })
 
 describe('GestaoVideos', () => {
-  it('lista os vídeos e cria um novo com POST /videos', async () => {
-    const fetchMock = mockarRotas({
-      [LISTA]: () => [200, VIDEOS],
-      'POST /api/v1/videos': () => [201, { ...VIDEOS[0], id: 'novo-1', title: 'Novo' }],
-    })
-    const user = userEvent.setup()
+  it('lista os vídeos e não cria vídeo por URL (publicar é pelo Publicar vídeo)', async () => {
+    const fetchMock = mockarRotas({ [LISTA]: () => [200, VIDEOS] })
     render(<GestaoVideos onBack={() => {}} />)
 
     expect(within(await lista()).getAllByRole('listitem')).toHaveLength(2)
-    await user.click(screen.getByRole('button', { name: '+ Novo vídeo' }))
-    const form = screen.getByRole('form', { name: 'Novo vídeo' })
-    await user.type(within(form).getByLabelText('Título'), 'Novo')
-    await user.type(within(form).getByLabelText('Categoria'), 'sports')
-    await user.type(within(form).getByLabelText('Comunidade (id)'), 'poli')
-    await user.type(within(form).getByLabelText('Duração (segundos)'), '20')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Administrar vídeos')
+    expect(screen.queryByRole('button', { name: /novo vídeo/i })).toBeNull()
+    expect(chamadasDe(fetchMock, LISTA)[0].headers.Authorization).toBe('Bearer token-de-teste')
+  })
+
+  it('comunidade e nicho são listas de escolha; trocar a comunidade limpa o nicho', async () => {
+    const fetchMock = mockarRotas({
+      [LISTA]: () => [200, [{ ...VIDEOS[0], communityId: 'poli-usp', nicheId: 'basquete' }]],
+      'PATCH /api/v1/videos/sports-1': () => [200, VIDEOS[0]],
+    })
+    const user = userEvent.setup()
+    render(<GestaoVideos onBack={() => {}} />)
+    await lista()
+
+    await user.click(screen.getByRole('button', { name: 'Editar Gol de placa' }))
+    const form = screen.getByRole('form', { name: 'Editar Gol de placa' })
+    expect(within(form).getByLabelText('Comunidade').value).toBe('poli-usp')
+    expect(within(form).getByLabelText('Nicho').value).toBe('basquete')
+    await user.selectOptions(within(form).getByLabelText('Comunidade'), 'vida-de-pet')
+    expect(within(form).getByLabelText('Nicho').value).toBe('')
+    await user.selectOptions(within(form).getByLabelText('Nicho'), 'festas')
     await user.click(within(form).getByRole('button', { name: 'Salvar' }))
 
-    expect((await screen.findByRole('status')).textContent).toBe('Vídeo criado.')
-    const [post] = chamadasDe(fetchMock, 'POST /api/v1/videos')
-    expect(post.body).toMatchObject({ title: 'Novo', category: 'sports', communityId: 'poli', duration: 20, nicheId: null, caption: '' })
-    expect(post.body).not.toHaveProperty('id')
-    expect(post.headers.Authorization).toBe('Bearer token-de-teste')
-    expect(chamadasDe(fetchMock, LISTA)).toHaveLength(2)
-    expect(screen.queryByRole('form')).toBeNull()
+    await waitFor(() => expect(chamadasDe(fetchMock, 'PATCH /api/v1/videos/sports-1')).toHaveLength(1))
+    expect(chamadasDe(fetchMock, 'PATCH /api/v1/videos/sports-1')[0].body).toMatchObject({ communityId: 'vida-de-pet', nicheId: 'festas' })
   })
 
   it('edita com PATCH e remove (soft delete) com DELETE só depois da confirmação', async () => {
@@ -117,23 +123,15 @@ describe('GestaoVideos', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('communityId não corresponde a uma comunidade.'))
   })
 
-  it('401, 409 e 413 mostram a mensagem do back', async () => {
+  it('401 e 413 mostram a mensagem do back', async () => {
     mockarRotas({
       [LISTA]: () => [200, VIDEOS],
-      'POST /api/v1/videos': () => [409, { detail: 'Já existe um vídeo com esse id.' }],
       'POST /api/v1/videos/importar': () => [413, { detail: 'O arquivo passa de 2 MB.' }],
       'GET /api/v1/videos/exportar': () => [401, { error: { code: 'sessao_invalida', message: 'Sessão inválida.' } }],
     })
     const user = userEvent.setup()
     render(<GestaoVideos onBack={() => {}} />)
     await lista()
-
-    await user.click(screen.getByRole('button', { name: '+ Novo vídeo' }))
-    for (const [rotulo, valor] of [['Título', 't'], ['Categoria', 'c'], ['Comunidade (id)', 'poli'], ['Duração (segundos)', '5']]) {
-      await user.type(screen.getByLabelText(rotulo), valor)
-    }
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Já existe um vídeo com esse id.')
 
     await user.upload(screen.getByLabelText('Arquivo para importar'), new File(['[]'], 'v.json', { type: 'application/json' }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('O arquivo passa de 2 MB.'))
@@ -192,7 +190,7 @@ describe('GestaoVideos', () => {
 })
 
 describe('GestaoVideos: aviso de catálogo mudado', () => {
-  it('chama onCatalogoMudou depois de POST, PATCH, DELETE e importar com sucesso, e não no 403/422', async () => {
+  it('chama onCatalogoMudou depois de PATCH, DELETE e importar com sucesso, e não no 403/422', async () => {
     let status = 200
     mockarRotas({
       [LISTA]: () => [200, VIDEOS],
@@ -207,16 +205,6 @@ describe('GestaoVideos: aviso de catálogo mudado', () => {
     await lista()
 
     async function rodada() {
-      await user.click(screen.getByRole('button', { name: '+ Novo vídeo' }))
-      const form = screen.getByRole('form', { name: 'Novo vídeo' })
-      await user.type(within(form).getByLabelText('Título'), 'N')
-      await user.type(within(form).getByLabelText('Categoria'), 'sports')
-      await user.type(within(form).getByLabelText('Comunidade (id)'), 'poli')
-      await user.type(within(form).getByLabelText('Duração (segundos)'), '9')
-      await user.click(within(form).getByRole('button', { name: 'Salvar' }))
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Editar Atalhos' }).disabled).toBe(false))
-      if (status !== 200) await user.click(screen.getByRole('button', { name: 'Cancelar' }))
-
       await user.click(screen.getByRole('button', { name: 'Editar Atalhos' }))
       await user.click(screen.getByRole('button', { name: 'Salvar' }))
       await waitFor(() => expect(screen.getByRole('button', { name: 'Remover Gol de placa' }).disabled).toBe(false))
@@ -236,22 +224,22 @@ describe('GestaoVideos: aviso de catálogo mudado', () => {
 
     status = 200
     await rodada()
-    expect(onCatalogoMudou).toHaveBeenCalledTimes(4)
+    expect(onCatalogoMudou).toHaveBeenCalledTimes(3)
   })
 })
 
 describe('Profile: entradas das telas novas', () => {
-  it('mostra "Gestão de vídeos" só para administrador do sistema, e "Minhas avaliações" para todos', async () => {
+  it('mostra "Administrar vídeos" só para administrador do sistema, e "Minhas avaliações" para todos', async () => {
     mockarRotas({ 'GET /api/v1/usuarios/me': () => [200, { ...perfilPadrao, isSystemAdmin: true }] })
     render(<Profile path="/profile" onNavigate={() => {}} />)
-    expect(await screen.findByRole('button', { name: /Gestão de vídeos/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Administrar vídeos/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Minhas avaliações' })).toBeTruthy()
     cleanup()
 
     mockarRotas({ 'GET /api/v1/usuarios/me': () => [200, perfilPadrao] })
     render(<Profile path="/profile" onNavigate={() => {}} />)
     expect(await screen.findByText('@victor')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Gestão de vídeos/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Administrar vídeos/ })).toBeNull()
   })
 
   it('URL direta /profile/videos: só administrador do sistema abre a tela', async () => {

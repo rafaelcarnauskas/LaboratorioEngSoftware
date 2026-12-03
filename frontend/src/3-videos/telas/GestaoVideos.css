@@ -279,3 +279,6 @@
   width: 100%;
   accent-color: #f2b844;
 }
+
+.videos-intro { max-width: 62ch; margin: -6px 0 18px; color: #b0bdcf; font-size: 0.78rem; line-height: 1.55; }
+.videos-intro strong { color: #f2b844; font-weight: 650; }

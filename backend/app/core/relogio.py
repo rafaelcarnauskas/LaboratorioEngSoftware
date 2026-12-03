@@ -14,15 +14,15 @@ def agora_utc() -> datetime:
 
 
 def tempo_relativo(instante: datetime | None, agora: datetime) -> str:
-    """Texto de ``postedAt`` (``"1 hour ago"``), o mesmo formato do catálogo antigo."""
+    """Texto de ``postedAt`` em português: ``"há 1 hora"``, ``"há 3 dias"``, ``"agora mesmo"``."""
     if instante is None:
         return ""
     segundos = max(int((agora - instante).total_seconds()), 0)
-    for unidade, tamanho in (("day", 86400), ("hour", 3600), ("minute", 60)):
+    for singular, plural, tamanho in (("dia", "dias", 86400), ("hora", "horas", 3600), ("minuto", "minutos", 60)):
         quantidade = segundos // tamanho
         if quantidade:
-            return f"{quantidade} {unidade}{'s' if quantidade > 1 else ''} ago"
-    return "just now"
+            return f"há {quantidade} {singular if quantidade == 1 else plural}"
+    return "agora mesmo"
 
 
 def obter_relogio() -> datetime:

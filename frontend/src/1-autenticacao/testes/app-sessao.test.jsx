@@ -82,7 +82,7 @@ function chamadasPara(metodo, caminho) {
 }
 
 const splash = () => screen.queryByRole('main', { name: 'Carregando Choosen' })
-const telaLogin = () => screen.findByRole('heading', { name: 'Welcome back' }, ESPERA)
+const telaLogin = () => screen.findByRole('heading', { name: 'Bem-vindo de volta' }, ESPERA)
 const saudacao = (primeiroNome) => screen.findByRole('heading', { name: new RegExp(`^Olá, ${primeiroNome}`) }, ESPERA)
 
 function sessaoSalva() {
@@ -125,7 +125,7 @@ describe('App.jsx: confirmação da sessão salva no carregamento', { timeout: 1
     // Passado o tempo mínimo do splash, ele continua enquanto a resposta não chega.
     await act(() => new Promise((resolve) => setTimeout(resolve, 1700)))
     expect(splash()).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bem-vindo de volta' })).toBeNull()
     expect(screen.queryByRole('heading', { name: /^Olá,/ })).toBeNull()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -174,7 +174,7 @@ describe('App.jsx: confirmação da sessão salva no carregamento', { timeout: 1
     expect(falha.getAttribute('role')).toBe('alert')
     expect(falha.textContent).toBe(MENSAGEM_ERRO_CONEXAO)
     expect(storage.raw(SESSION_KEY)).toBe(salvaAntes)
-    expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bem-vindo de volta' })).toBeNull()
     expect(screen.queryByRole('heading', { name: /^Olá,/ })).toBeNull()
 
     const tentar = screen.getByTestId('sessao-tentar-novamente')

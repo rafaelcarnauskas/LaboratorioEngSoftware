@@ -43,7 +43,7 @@ class TestCadastro(unittest.TestCase):
         )
         self.driver.get(URL_APP)
 
-        # Do login, o link "Create account" abre o cadastro.
+        # Do login, o link "Criar conta" abre o cadastro.
         self.wait.until(
             EC.element_to_be_clickable((By.CSS_SELECTOR, '[data-testid="ir-para-cadastro"]'))
         ).click()
@@ -102,13 +102,13 @@ class TestCadastro(unittest.TestCase):
     def test_campos_vazios_exibem_mensagens_de_erro(self):
         self.preencher()
 
-        self.assertEqual(self.erro_do_campo("signup-name"), "Name is required.")
-        self.assertEqual(self.erro_do_campo("signup-email"), "Email is required.")
-        self.assertEqual(self.erro_do_campo("signup-password"), "Password is required.")
+        self.assertEqual(self.erro_do_campo("signup-name"), "Informe o nome.")
+        self.assertEqual(self.erro_do_campo("signup-email"), "Informe o e-mail.")
+        self.assertEqual(self.erro_do_campo("signup-password"), "Informe a senha.")
         self.assertEqual(
-            self.erro_do_campo("signup-confirm-password"), "Please confirm your password."
+            self.erro_do_campo("signup-confirm-password"), "Confirme a senha."
         )
-        self.assertEqual(self.erro_do_campo("signup-objective"), "Choose what you want from Choosen.")
+        self.assertEqual(self.erro_do_campo("signup-objective"), "Escolha o que você quer do Choosen.")
 
     def test_email_ja_cadastrado_e_senhas_invalidas(self):
         # O e-mail do usuário de demonstração já existe no Backend (semeadura);
@@ -116,12 +116,12 @@ class TestCadastro(unittest.TestCase):
         self.preencher("Victor", EMAIL_DEMONSTRACAO, "curta", "diferente", "entreter")
 
         self.assertEqual(
-            self.erro_do_campo("signup-email"), "An account with this email already exists."
+            self.erro_do_campo("signup-email"), "Já existe uma conta com este e-mail."
         )
         self.assertEqual(
-            self.erro_do_campo("signup-password"), "Password must be at least 8 characters."
+            self.erro_do_campo("signup-password"), "A senha precisa ter pelo menos 8 caracteres."
         )
-        self.assertEqual(self.erro_do_campo("signup-confirm-password"), "Passwords do not match.")
+        self.assertEqual(self.erro_do_campo("signup-confirm-password"), "As senhas não conferem.")
         self.assertIsNone(
             self.driver.execute_script("return localStorage.getItem('choosen.session')")
         )

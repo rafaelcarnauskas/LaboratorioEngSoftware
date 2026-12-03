@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   criarVideo, editarVideo, exportarVideos, importarVideos, listarVideos, removerVideo,
 } from '../servico'
+import { communities } from '../../2-comunidades/modelo/communities'
 import './GestaoVideos.css'
 
 const SEM_PERMISSAO = 'Você não tem permissão para gerenciar vídeos.'
@@ -9,8 +10,8 @@ const SEM_PERMISSAO = 'Você não tem permissão para gerenciar vídeos.'
 const CAMPOS = [
   { nome: 'title', rotulo: 'Título', obrigatorio: true },
   { nome: 'category', rotulo: 'Categoria', obrigatorio: true },
-  { nome: 'communityId', rotulo: 'Comunidade (id)', obrigatorio: true },
-  { nome: 'nicheId', rotulo: 'Nicho (id)' },
+  { nome: 'communityId', rotulo: 'Comunidade', obrigatorio: true, escolha: 'comunidade' },
+  { nome: 'nicheId', rotulo: 'Nicho', escolha: 'nicho' },
   { nome: 'duration', rotulo: 'Duração (segundos)', tipo: 'number', obrigatorio: true },
   { nome: 'mediaUrl', rotulo: 'URL da mídia' },
   { nome: 'image', rotulo: 'URL da capa' },
@@ -58,10 +59,27 @@ function baixar(blob, nome) {
   URL.revokeObjectURL(url)
 }
 
+// Opções das listas de escolha. Um id que não está no catálogo (ex.: comunidade
+// apagada) continua na lista para o formulário não perder o valor salvo.
+function opcoesDe(escolha, form) {
+  if (escolha === 'comunidade') {
+    const opcoes = communities.map((c) => ({ valor: c.id, rotulo: c.name }))
+    return form.communityId && !opcoes.some((o) => o.valor === form.communityId)
+      ? [{ valor: form.communityId, rotulo: form.communityId }, ...opcoes] : opcoes
+  }
+  const nichos = communities.find((c) => c.id === form.communityId)?.niches ?? []
+  const opcoes = [{ valor: '', rotulo: 'Sem nicho' }, ...nichos.map((n) => ({ valor: n.id, rotulo: n.label }))]
+  return form.nicheId && !opcoes.some((o) => o.valor === form.nicheId)
+    ? [...opcoes, { valor: form.nicheId, rotulo: form.nicheId }] : opcoes
+}
+
 function FormularioVideo({ inicial, onSalvar, onCancelar, salvando }) {
   const novo = inicial === null
   const [form, setForm] = useState(() => (novo ? vazio : { ...vazio, ...inicial }))
-  const atualizar = (nome) => (event) => setForm((atual) => ({ ...atual, [nome]: event.target.value }))
+  // Trocar de comunidade limpa o nicho (nichos são de uma comunidade só).
+  const atualizar = (nome) => (event) => setForm((atual) => ({
+    ...atual, [nome]: event.target.value, ...(nome === 'communityId' ? { nicheId: '' } : {}),
+  }))
 
   return (
     <form
@@ -73,10 +91,15 @@ function FormularioVideo({ inicial, onSalvar, onCancelar, salvando }) {
       {novo && (
         <label>Id (opcional)<input value={form.id} onChange={atualizar('id')} /></label>
       )}
-      {CAMPOS.map(({ nome, rotulo, tipo, obrigatorio, area }) => (
+      {CAMPOS.map(({ nome, rotulo, tipo, obrigatorio, area, escolha }) => (
         <label key={nome}>
           {rotulo}
-          {area
+          {escolha ? (
+            <select value={form[nome] ?? ''} onChange={atualizar(nome)} required={obrigatorio}>
+              {escolha === 'comunidade' && !form.communityId && <option value="">Escolha a comunidade</option>}
+              {opcoesDe(escolha, form).map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+            </select>
+          ) : area
             ? <textarea value={form[nome] ?? ''} onChange={atualizar(nome)} />
             : <input type={tipo ?? 'text'} min={tipo === 'number' ? 1 : undefined} value={form[nome] ?? ''} onChange={atualizar(nome)} required={obrigatorio} />}
         </label>
@@ -89,7 +112,8 @@ function FormularioVideo({ inicial, onSalvar, onCancelar, salvando }) {
   )
 }
 
-// Gestão do banco de vídeos (administrador do sistema).
+// Administração do banco de vídeos (administrador do sistema): editar, remover,
+// importar e exportar. Vídeo novo entra pelo "Publicar vídeo", que envia o arquivo.
 export default function GestaoVideos({ onBack, onCatalogoMudou = () => {} }) {
   const [carga, setCarga] = useState({ status: 'carregando', videos: [], erro: '' })
   const [editando, setEditando] = useState(undefined) // undefined = fechado, null = novo, objeto = edição
@@ -170,10 +194,10 @@ export default function GestaoVideos({ onBack, onCatalogoMudou = () => {} }) {
     <div className="profile-subpage videos-page">
       <button className="profile-back-button" type="button" onClick={onBack}>← Voltar ao perfil</button>
       <p className="profile-eyebrow">ADMINISTRAÇÃO</p>
-      <h1>Gestão de vídeos</h1>
+      <h1>Administrar vídeos</h1>
+      <p className="videos-intro">Edite ou remova qualquer vídeo do Choosen e importe ou exporte o catálogo. Para publicar um vídeo novo, use <strong>Publicar vídeo</strong> no Perfil.</p>
 
       <div className="videos-toolbar">
-        <button className="videos-primary" type="button" onClick={() => setEditando(null)} disabled={ocupado}>+ Novo vídeo</button>
         <button className="videos-secondary" type="button" onClick={() => arquivoRef.current?.click()} disabled={ocupado}>Importar JSON/CSV</button>
         <input
           ref={arquivoRef}
@@ -222,7 +246,7 @@ export default function GestaoVideos({ onBack, onCatalogoMudou = () => {} }) {
             <li className="videos-row" key={video.id}>
               <span className="videos-row-copy">
                 <strong>{video.title}</strong>
-                <small>{video.id} · {video.category} · {video.communityId}</small>
+                <small>{video.category} · {communities.find((c) => c.id === video.communityId)?.name ?? video.communityId} · {video.author ? `@${video.author}` : video.id}</small>
               </span>
               <span className="videos-row-actions">
                 <button type="button" onClick={() => setEditando(video)} disabled={ocupado} aria-label={`Editar ${video.title}`}>Editar</button>

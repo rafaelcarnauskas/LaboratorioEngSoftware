@@ -1,29 +1,27 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { avaliarVideo, removerAvaliacao } from '../servico'
 import { linkWhatsApp } from '../orquestrador'
 
 const NOTAS = [1, 2, 3, 4, 5]
-const MAX_COMENTARIO = 500
 
 function formatarMedia(media) {
   return media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
-// Nota 1–5 do vídeo (radiogroup: setas mudam, Enter/Espaço confirmam).
+// Nota 1–5 do vídeo (radiogroup: setas mudam, Enter/Espaço confirmam). Fica compacta
+// sobre o vídeo: conversa sobre o vídeo é no painel de comentários. Um comentário de
+// avaliação já salvo é mantido quando a nota muda.
 export default function AvaliacaoEstrelas({
   videoId, media = null, total = 0, minha = null, comentario = null, titulo = '', urlCompartilhar = '',
   onAvaliado = () => {},
 }) {
-  // `comentario` é o salvo no back; `rascunho` é o que está no campo.
   const [estado, setEstado] = useState({ media, total, minha, comentario })
-  const [rascunho, setRascunho] = useState(comentario ?? '')
-  const idComentario = useId()
   const [foco, setFoco] = useState(minha ?? 1)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const botoesRef = useRef([])
 
-  async function enviar(acao, { doCampo = false } = {}) {
+  async function enviar(acao) {
     setEnviando(true)
     setErro('')
     try {
@@ -34,8 +32,6 @@ export default function AvaliacaoEstrelas({
         minha: video?.minhaAvaliacao ?? null,
         comentario: video?.meuComentario ?? null,
       })
-      // Rascunho não confirmado sobrevive à troca de nota.
-      if (doCampo || rascunho.trim() === (estado.comentario ?? '')) setRascunho(video?.meuComentario ?? '')
       if (video) onAvaliado(video)
     } catch {
       setErro('Não foi possível salvar sua avaliação.')
@@ -47,15 +43,8 @@ export default function AvaliacaoEstrelas({
   const avaliar = (nota) => {
     setFoco(nota)
     // Trocar a nota mantém o comentário já salvo (o PUT substitui a avaliação inteira).
-    // Na 1ª nota o campo ainda não tem como ser salvo: o texto digitado vai junto.
-    const texto = estado.minha === null ? rascunho.trim() || estado.comentario : estado.comentario
-    if (!enviando) enviar(() => avaliarVideo(videoId, nota, texto), { doCampo: estado.minha === null })
+    if (!enviando) enviar(() => avaliarVideo(videoId, nota, estado.comentario))
   }
-
-  // Campo vazio remove o comentário: avaliarVideo omite o texto vazio e o back grava null.
-  const salvarComentario = () =>
-    enviar(() => avaliarVideo(videoId, estado.minha, rascunho.trim()), { doCampo: true })
-  const comentarioMudou = rascunho.trim() !== (estado.comentario ?? '')
 
   function handleKeyDown(event, nota) {
     const passo = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
@@ -106,25 +95,6 @@ export default function AvaliacaoEstrelas({
           Remover avaliação
         </button>
       )}
-      <div className="finds-rating-comment">
-        {/* Na tela aparece só "Comentário"; o complemento oculto distingue este campo do
-            campo "Comentário" do painel de comentários do Finds para leitores de tela. */}
-        <label htmlFor={idComentario}>Comentário<span className="finds-visually-hidden"> da avaliação</span></label>
-        <textarea
-          id={idComentario}
-          maxLength={MAX_COMENTARIO}
-          rows={2}
-          value={rascunho}
-          onChange={(event) => setRascunho(event.target.value)}
-        />
-        <button
-          type="button"
-          onClick={salvarComentario}
-          disabled={enviando || estado.minha === null || !comentarioMudou}
-        >
-          Salvar comentário
-        </button>
-      </div>
       {estado.minha !== null && titulo && (
         <a
           className="finds-rating-share"

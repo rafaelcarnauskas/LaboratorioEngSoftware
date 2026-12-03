@@ -66,3 +66,39 @@ export function paraComunidade(comunidade, local = null, padrao = {}) {
     niches: (comunidade.nichos ?? []).map((nicho) => ({ id: nicho.id, label: nicho.nome })),
   }
 }
+
+// Criação e edição de comunidades (só o administrador do sistema).
+// `nichos` é a lista de nomes; o backend gera os ids e mantém os que já existiam.
+async function enviarComunidade(caminho, method, { nome, descricao, nichos }) {
+  const token = getToken()
+  let response
+  try {
+    response = await fetch(`${API_URL}/api/v1${caminho}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ nome, descricao, nichos }),
+    })
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.')
+  }
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detalhe = typeof body?.detail === 'string' ? body.detail : body?.error?.fields?.[0]?.message ?? body?.error?.message
+    throw new Error(detalhe ?? 'Não foi possível salvar a comunidade.')
+  }
+  return body
+}
+
+export const criarComunidade = (dados) => enviarComunidade('/comunidades', 'POST', dados)
+export const editarComunidade = (id, dados) => enviarComunidade(`/comunidades/${encodeURIComponent(id)}`, 'PUT', dados)
+
+// Saúde da API para a Administração do sistema: responde? em quantos ms?
+export async function medirSaude() {
+  const inicio = performance.now()
+  try {
+    const response = await fetch(`${API_URL}/api/v1/health`, { cache: 'no-store' })
+    return { ok: response.ok, ms: Math.round(performance.now() - inicio) }
+  } catch {
+    return { ok: false, ms: null }
+  }
+}

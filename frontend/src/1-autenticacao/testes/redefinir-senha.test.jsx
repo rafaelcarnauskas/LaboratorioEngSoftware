@@ -84,16 +84,16 @@ function renderTela(props = {}) {
 }
 
 async function preencher(user, senha = NOVA_SENHA, confirmacao = senha) {
-  if (senha !== '') await user.type(screen.getByLabelText('New password'), senha)
-  if (confirmacao !== '') await user.type(screen.getByLabelText('Confirm new password'), confirmacao)
+  if (senha !== '') await user.type(screen.getByLabelText('Nova senha'), senha)
+  if (confirmacao !== '') await user.type(screen.getByLabelText('Confirmar nova senha'), confirmacao)
 }
 
 describe('formulário (Requisito 16.3)', () => {
   it('mostra os dois campos mascarados com rótulo e o botão redefinir-enviar', () => {
     renderTela()
 
-    const nova = screen.getByLabelText('New password')
-    const confirmacao = screen.getByLabelText('Confirm new password')
+    const nova = screen.getByLabelText('Nova senha')
+    const confirmacao = screen.getByLabelText('Confirmar nova senha')
     expect(nova).toHaveProperty('id', 'reset-password')
     expect(nova).toHaveProperty('type', 'password')
     expect(confirmacao).toHaveProperty('id', 'reset-confirm-password')
@@ -119,14 +119,14 @@ describe('validação local (Requisito 16.4)', () => {
     await preencher(user, 'curta', 'curta')
     await user.click(screen.getByTestId('redefinir-enviar'))
 
-    const nova = screen.getByLabelText('New password')
+    const nova = screen.getByLabelText('Nova senha')
     const erro = document.getElementById('reset-password-error')
     expect(erro).not.toBeNull()
     expect(erro.getAttribute('role')).toBe('alert')
     expect(erro.textContent).toBe(MENSAGEM_TAMANHO_SENHA)
     expect(nova.getAttribute('aria-invalid')).toBe('true')
     expect(nova.value).toBe('curta')
-    expect(screen.getByLabelText('Confirm new password').value).toBe('curta')
+    expect(screen.getByLabelText('Confirmar nova senha').value).toBe('curta')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -158,7 +158,7 @@ describe('sucesso (Requisitos 16.5 e 16.6)', () => {
     const sucesso = await screen.findByTestId('redefinir-sucesso')
     expect(sucesso.getAttribute('role')).toBe('status')
     // Formulário oculto.
-    expect(screen.queryByLabelText('New password')).toBeNull()
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
     expect(screen.queryByTestId('redefinir-enviar')).toBeNull()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -192,7 +192,7 @@ describe('link inválido (Requisitos 16.7 e 16.8)', () => {
     await user.click(screen.getByTestId('redefinir-enviar'))
 
     expect(await screen.findByTestId('redefinir-token-invalido')).toBeTruthy()
-    expect(screen.queryByLabelText('New password')).toBeNull()
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
     expect(screen.queryByTestId('redefinir-sucesso')).toBeNull()
 
     await user.click(screen.getByTestId('ir-para-esqueci-senha'))
@@ -204,7 +204,7 @@ describe('link inválido (Requisitos 16.7 e 16.8)', () => {
     const { user, onGoToForgot } = renderTela({ token: null })
 
     expect(screen.getByTestId('redefinir-token-invalido')).toBeTruthy()
-    expect(screen.queryByLabelText('New password')).toBeNull()
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
     expect(screen.queryByTestId('redefinir-enviar')).toBeNull()
 
     await user.click(screen.getByTestId('ir-para-esqueci-senha'))
@@ -225,7 +225,7 @@ describe('link inválido (Requisitos 16.7 e 16.8)', () => {
       )
     })
     expect(screen.queryByTestId('redefinir-token-invalido')).toBeNull()
-    expect(screen.getByLabelText('New password').value).toBe(NOVA_SENHA)
+    expect(screen.getByLabelText('Nova senha').value).toBe(NOVA_SENHA)
   })
 })
 
@@ -240,8 +240,8 @@ describe('falhas de conexão e de servidor (Requisitos 16.9 e 16.12)', () => {
     const erro = await screen.findByTestId('redefinir-erro')
     expect(erro.getAttribute('role')).toBe('alert')
     expect(erro.textContent).toBe(MENSAGEM_ERRO_CONEXAO)
-    expect(screen.getByLabelText('New password').value).toBe(NOVA_SENHA)
-    expect(screen.getByLabelText('Confirm new password').value).toBe(NOVA_SENHA)
+    expect(screen.getByLabelText('Nova senha').value).toBe(NOVA_SENHA)
+    expect(screen.getByLabelText('Confirmar nova senha').value).toBe(NOVA_SENHA)
     expect(screen.getByTestId('redefinir-enviar')).toHaveProperty('disabled', false)
     expect(document.body.textContent).not.toContain(TOKEN)
     expect(document.body.textContent).not.toContain(NOVA_SENHA)
@@ -259,7 +259,7 @@ describe('falhas de conexão e de servidor (Requisitos 16.9 e 16.12)', () => {
     const erro = await screen.findByTestId('redefinir-erro')
     expect(erro.textContent).toBe(MENSAGEM_ERRO_SERVIDOR)
     expect(document.body.textContent).not.toContain('Traceback')
-    expect(screen.getByLabelText('New password').value).toBe(NOVA_SENHA)
+    expect(screen.getByLabelText('Nova senha').value).toBe(NOVA_SENHA)
     const enviar = screen.getByTestId('redefinir-enviar')
     expect(enviar).toHaveProperty('disabled', false)
 
@@ -313,7 +313,7 @@ describe('App.jsx: token removido da URL (Requisito 16.10)', () => {
 
     // Splash de 1500 ms antes da tela.
     expect(
-      await screen.findByLabelText('New password', {}, { timeout: 4000 }),
+      await screen.findByLabelText('Nova senha', {}, { timeout: 4000 }),
     ).toBeTruthy()
 
     expect(replaceSpy).toHaveBeenCalledWith(null, '', '/?tela=redefinir-senha')

@@ -3,17 +3,17 @@ import { isValidEmail, logIn, mensagemDeErro } from '../orquestrador'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import './Login.css'
 
-const MENSAGEM_CREDENCIAIS_INVALIDAS = 'Incorrect email or password. Please try again.'
-const MENSAGEM_CAMPOS_OBRIGATORIOS = 'Email and password are required.'
+const MENSAGEM_CREDENCIAIS_INVALIDAS = 'E-mail ou senha incorretos. Tente novamente.'
+const MENSAGEM_CAMPOS_OBRIGATORIOS = 'Informe o e-mail e a senha.'
 
 function validate(email, password) {
   const errors = {}
 
-  if (!email.trim()) errors.email = 'Email is required.'
-  else if (!isValidEmail(email)) errors.email = 'Enter a valid email address.'
+  if (!email.trim()) errors.email = 'Informe o e-mail.'
+  else if (!isValidEmail(email)) errors.email = 'Informe um e-mail válido.'
 
   // Senha só com espaços conta como vazia (Requisito 3.9).
-  if (!password.trim()) errors.password = 'Password is required.'
+  if (!password.trim()) errors.password = 'Informe a senha.'
 
   return errors
 }
@@ -97,7 +97,7 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
   }
 
   return (
-    <main className="login-page" aria-label="Log in to Choosen">
+    <main className="login-page" aria-label="Entrar no Choosen">
       <div className="login-brand">
         <img src={logoMark} alt="" width="90" height="90" />
         <p className="login-brand-name">Choosen</p>
@@ -105,8 +105,8 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
 
       <section className="login-card" aria-labelledby="login-title">
         <header className="login-header">
-          <h1 id="login-title">Welcome back</h1>
-          <p>Log in to keep watching what you choose.</p>
+          <h1 id="login-title">Bem-vindo de volta</h1>
+          <p>Entre para continuar assistindo ao que você escolhe.</p>
         </header>
 
         <form className="login-form" noValidate onSubmit={handleSubmit}>
@@ -117,7 +117,7 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
           )}
 
           <div className="login-field">
-            <label htmlFor="login-email">Email</label>
+            <label htmlFor="login-email">E-mail</label>
             <div className="login-input">
               <input
                 id="login-email"
@@ -139,7 +139,7 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
           </div>
 
           <div className="login-field">
-            <label htmlFor="login-password">Password</label>
+            <label htmlFor="login-password">Senha</label>
             <div className="login-input">
               <input
                 id="login-password"
@@ -158,7 +158,7 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
                 onClick={() => setShowPassword(!showPassword)}
                 aria-pressed={showPassword}
               >
-                {showPassword ? 'Hide' : 'Show'}
+                {showPassword ? 'Ocultar' : 'Mostrar'}
               </button>
             </div>
             {fieldErrors.password && (
@@ -175,7 +175,7 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
               onClick={onForgotPassword}
               data-testid="ir-para-recuperar-senha"
             >
-              Forgot password?
+              Esqueceu a senha?
             </button>
           </div>
 
@@ -186,19 +186,19 @@ function Login({ onLogin, onCreateAccount, onForgotPassword }) {
             disabled={enviando}
             aria-busy={enviando}
           >
-            {enviando ? 'Logging in…' : 'Log in'}
+            {enviando ? 'Entrando…' : 'Entrar'}
           </button>
         </form>
 
         <p className="login-signup">
-          Don&apos;t have an account?{' '}
+          Ainda não tem conta?{' '}
           <button
             className="login-link login-link--strong"
             type="button"
             onClick={onCreateAccount}
             data-testid="ir-para-cadastro"
           >
-            Create account
+            Criar conta
           </button>
         </p>
       </section>

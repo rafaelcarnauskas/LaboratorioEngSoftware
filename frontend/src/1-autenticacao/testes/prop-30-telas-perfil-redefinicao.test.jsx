@@ -121,9 +121,9 @@ async function executarRedefinicao(token, senha, desfecho) {
     <ResetPassword token={token} onGoToLogin={vi.fn()} onGoToForgot={vi.fn()} />,
   )
 
-  await user.click(screen.getByLabelText('New password'))
+  await user.click(screen.getByLabelText('Nova senha'))
   await user.paste(senha)
-  await user.click(screen.getByLabelText('Confirm new password'))
+  await user.click(screen.getByLabelText('Confirmar nova senha'))
   await user.paste(senha)
   await user.click(botaoEnviar())
 

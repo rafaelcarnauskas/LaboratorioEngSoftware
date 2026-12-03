@@ -6,10 +6,16 @@ import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import PlayerVideo from './PlayerVideo'
 import { resolveCategory } from '../../4-busca-listas/orquestrador'
 import Icone from '../../app/Icone'
+import { getSession } from '../../1-autenticacao/modelo/session.js'
+import { comentarVideo, comentariosNaApi, listarComentarios } from '../servico'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import './Finds.css'
 
 const currentUser = { username: 'mendesvictor', name: 'Victor Grandolfo Mendes' }
+// Quem está logado (o autor dos comentários publicados agora).
+const meuUsername = () => getSession()?.user?.username || currentUser.username
+
+const EMOJIS = ['😀', '😂', '😍', '🥰', '😮', '😢', '👏', '🙌', '🔥', '❤️', '💪', '🏀', '🥋', '🐶', '🐱', '🎉']
 
 // Placeholder: os botões já são clicáveis, as funções entram nos próximos passos.
 function handleNotImplemented() {}
@@ -50,7 +56,11 @@ function FindPost({
 
   const [isCommentsOpen, setIsCommentsOpen] = useState(false)
   const [commentText, setCommentText] = useState('')
+  // `comments`: publicados agora (no topo); `anteriores`: os que já estavam no servidor.
   const [comments, setComments] = useState([])
+  const [anteriores, setAnteriores] = useState({ status: 'fechado', lista: [] })
+  const [publicando, setPublicando] = useState(false)
+  const [emojisAbertos, setEmojisAbertos] = useState(false)
   const [feedback, setFeedback] = useState({ status: '', message: '' })
   const [isLiked, setIsLiked] = useState(false)
   const commentListRef = useRef(null)
@@ -74,6 +84,21 @@ function FindPost({
     if (isCommentsOpen) document.getElementById(commentInputId)?.focus()
   }, [isCommentsOpen, commentInputId])
 
+  // Abrir o painel pela 1ª vez (ou "Tentar de novo") busca os comentários que já existem.
+  function carregarAnteriores() {
+    if (!comentariosNaApi) return
+    setAnteriores({ status: 'carregando', lista: [] })
+    listarComentarios(find.id).then(
+      (lista) => setAnteriores({ status: 'pronto', lista: lista ?? [] }),
+      () => setAnteriores({ status: 'erro', lista: [] }),
+    )
+  }
+
+  function alternarComentarios() {
+    if (!isCommentsOpen && anteriores.status === 'fechado') carregarAnteriores()
+    setIsCommentsOpen(!isCommentsOpen)
+  }
+
   // Ao publicar, a lista rola até o topo, onde o comentário novo foi inserido.
   useEffect(() => {
     const list = commentListRef.current
@@ -85,18 +110,39 @@ function FindPost({
     setFeedback({ status: '', message: '' })
   }
 
-  function handleCommentSubmit(event) {
+  async function handleCommentSubmit(event) {
     event.preventDefault()
     const text = commentText.trim()
+    setEmojisAbertos(false)
 
     if (!text) {
       setFeedback({ status: 'erro', message: 'Escreva um comentário antes de publicar.' })
       return
     }
+    if (publicando) return
 
-    setComments([{ id: Date.now(), author: currentUser.username, text }, ...comments])
+    if (comentariosNaApi) {
+      setPublicando(true)
+      try {
+        await comentarVideo(find.id, text)
+      } catch (erro) {
+        setFeedback({ status: 'erro', message: erro?.message || 'Não foi possível publicar o comentário.' })
+        return
+      } finally {
+        setPublicando(false)
+      }
+    }
+
+    setComments((atuais) => [{ id: `novo-${Date.now()}`, author: meuUsername(), text }, ...atuais])
     setCommentText('')
     setFeedback({ status: 'sucesso', message: 'Comentário publicado.' })
+  }
+
+  function inserirEmoji(emoji) {
+    setCommentText((atual) => `${atual}${emoji}`)
+    setFeedback({ status: '', message: '' })
+    setEmojisAbertos(false)
+    document.getElementById(commentInputId)?.focus()
   }
 
   // Ao fechar, o foco volta para o botão que abriu o painel.
@@ -106,7 +152,9 @@ function FindPost({
   }
 
   function handlePanelKeyDown(event) {
-    if (event.key === 'Escape') closeComments()
+    if (event.key !== 'Escape') return
+    if (emojisAbertos) setEmojisAbertos(false)
+    else closeComments()
   }
 
   const hasError = feedback.status === 'erro'
@@ -223,7 +271,7 @@ function FindPost({
           className={`finds-action${isCommentsOpen ? ' finds-action--active' : ''}`}
           ref={commentsToggleRef}
           type="button"
-          onClick={() => setIsCommentsOpen(!isCommentsOpen)}
+          onClick={alternarComentarios}
           aria-label="Comentários"
           aria-expanded={isCommentsOpen}
           aria-controls={commentsPanelId}
@@ -274,14 +322,22 @@ function FindPost({
 
           {/* Só a lista rola; o campo e o botão Post ficam sempre no rodapé do painel. */}
           <div className="finds-comments-body" ref={commentListRef}>
-            <button className="finds-text-button finds-view-comments" type="button" onClick={handleNotImplemented}>
-              Ver os {formatCount(find.commentCount)} comentários anteriores
-            </button>
-            {comments.length > 0 && (
+            {anteriores.status === 'carregando' && <p className="finds-comments-estado">Carregando comentários…</p>}
+            {anteriores.status === 'erro' && (
+              <p className="finds-comments-estado">
+                Não foi possível carregar os comentários.{' '}
+                <button className="finds-text-button" type="button" onClick={carregarAnteriores}>Tentar de novo</button>
+              </p>
+            )}
+            {anteriores.status === 'pronto' && anteriores.lista.length === 0 && comments.length === 0 && (
+              <p className="finds-comments-estado">Ninguém comentou ainda. Seja a primeira pessoa!</p>
+            )}
+            {comments.length + anteriores.lista.length > 0 && (
               <ul className="finds-comments" data-testid="lista-comentarios">
-                {comments.map((comment) => (
+                {[...comments, ...anteriores.lista].map((comment) => (
                   <li key={comment.id}>
                     <span className="finds-comment-author">{comment.author}</span> {comment.text}
+                    {comment.postedAt && <small className="finds-comment-time">{comment.postedAt}</small>}
                   </li>
                 ))}
               </ul>
@@ -298,8 +354,22 @@ function FindPost({
                 {feedback.message}
               </p>
             )}
+            {emojisAbertos && (
+              <div className="finds-emoji-picker" id={`emojis-${find.id}`} role="group" aria-label="Emojis">
+                {EMOJIS.map((emoji) => (
+                  <button key={emoji} type="button" onClick={() => inserirEmoji(emoji)} aria-label={`Inserir ${emoji}`}>{emoji}</button>
+                ))}
+              </div>
+            )}
             <form className="finds-comment-form" noValidate onSubmit={handleCommentSubmit}>
-              <button className="finds-icon-button" type="button" onClick={handleNotImplemented} aria-label="Inserir emoji">
+              <button
+                className="finds-icon-button"
+                type="button"
+                onClick={() => setEmojisAbertos((aberto) => !aberto)}
+                aria-label="Inserir emoji"
+                aria-expanded={emojisAbertos}
+                aria-controls={`emojis-${find.id}`}
+              >
                 <Icone nome="emoji" tamanho={22} />
               </button>
               <label className="finds-visually-hidden" htmlFor={commentInputId}>Comentário</label>
@@ -317,8 +387,9 @@ function FindPost({
                 className={`finds-comment-submit${commentText.trim() ? '' : ' finds-comment-submit--idle'}`}
                 type="submit"
                 data-testid="acao-principal"
+                disabled={publicando}
               >
-                Publicar
+                {publicando ? 'Publicando…' : 'Publicar'}
               </button>
             </form>
           </div>

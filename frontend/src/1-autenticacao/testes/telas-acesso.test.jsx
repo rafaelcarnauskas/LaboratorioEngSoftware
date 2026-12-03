@@ -17,12 +17,12 @@ const SESSION_KEY = 'choosen.session'
 const API = 'http://localhost:8000/api/v1'
 const FUTURO = '2999-01-01T00:00:00Z'
 
-const MSG_CREDENCIAIS = 'Incorrect email or password. Please try again.'
-const MSG_OBRIGATORIOS = 'Email and password are required.'
-const MSG_EMAIL_EM_USO = 'An account with this email already exists.'
+const MSG_CREDENCIAIS = 'E-mail ou senha incorretos. Tente novamente.'
+const MSG_OBRIGATORIOS = 'Informe o e-mail e a senha.'
+const MSG_EMAIL_EM_USO = 'Já existe uma conta com este e-mail.'
 const MSG_CAMPO_INVALIDO =
-  'Some of the information is invalid. Please check your details and try again.'
-const MSG_PEDIDO_NAO_ENVIADO = "We couldn't send your reset request."
+  'Alguns dados estão inválidos. Confira e tente novamente.'
+const MSG_PEDIDO_NAO_ENVIADO = "Não foi possível enviar o pedido de redefinição."
 
 const perfil = {
   id: 'u1',
@@ -104,16 +104,16 @@ describe('Tela_Login', () => {
   }
 
   async function preencher(user, email, senha) {
-    if (email) await user.type(screen.getByLabelText('Email'), email)
-    if (senha) await user.type(screen.getByLabelText('Password'), senha)
+    if (email) await user.type(screen.getByLabelText('E-mail'), email)
+    if (senha) await user.type(screen.getByLabelText('Senha'), senha)
   }
 
   it('mantém ids, data-testids e rótulos associados (15.1)', async () => {
     const user = userEvent.setup()
     const props = renderLogin()
 
-    const email = screen.getByLabelText('Email')
-    const senha = screen.getByLabelText('Password')
+    const email = screen.getByLabelText('E-mail')
+    const senha = screen.getByLabelText('Senha')
     expect(email).toHaveProperty('id', 'login-email')
     expect(senha).toHaveProperty('id', 'login-password')
     expect(senha).toHaveProperty('type', 'password')
@@ -169,8 +169,8 @@ describe('Tela_Login', () => {
       const erro = await screen.findByTestId('login-erro')
       expect(erro.textContent).toBe(MSG_CREDENCIAIS)
       expect(erro.getAttribute('role')).toBe('alert')
-      expect(screen.getByLabelText('Email')).toHaveProperty('value', 'victor@email.com')
-      expect(screen.getByLabelText('Password')).toHaveProperty('value', '')
+      expect(screen.getByLabelText('E-mail')).toHaveProperty('value', 'victor@email.com')
+      expect(screen.getByLabelText('Senha')).toHaveProperty('value', '')
       expect(onLogin).not.toHaveBeenCalled()
       expect(sessaoSalva()).toBeNull()
       expect(screen.getByTestId('login-entrar')).toHaveProperty('disabled', false)
@@ -187,8 +187,8 @@ describe('Tela_Login', () => {
     expect(erro.textContent).toBe(MSG_OBRIGATORIOS)
     expect(erro.getAttribute('role')).toBe('alert')
 
-    const email = screen.getByLabelText('Email')
-    const senha = screen.getByLabelText('Password')
+    const email = screen.getByLabelText('E-mail')
+    const senha = screen.getByLabelText('Senha')
     expect(email.getAttribute('aria-invalid')).toBe('true')
     expect(senha.getAttribute('aria-invalid')).toBe('true')
     expect(email.getAttribute('aria-describedby')).toBe('login-email-error')
@@ -196,17 +196,17 @@ describe('Tela_Login', () => {
 
     const erroEmail = document.getElementById('login-email-error')
     const erroSenha = document.getElementById('login-password-error')
-    expect(erroEmail.textContent).toBe('Email is required.')
+    expect(erroEmail.textContent).toBe('Informe o e-mail.')
     expect(erroEmail.getAttribute('role')).toBe('alert')
-    expect(erroSenha.textContent).toBe('Password is required.')
+    expect(erroSenha.textContent).toBe('Informe a senha.')
     expect(erroSenha.getAttribute('role')).toBe('alert')
 
     // Senha só com espaços conta como vazia.
     await preencher(user, 'victor@email.com', '   ')
     await user.click(screen.getByTestId('login-entrar'))
     expect(screen.getByTestId('login-erro').textContent).toBe(MSG_OBRIGATORIOS)
-    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('false')
-    expect(screen.getByLabelText('Password').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByLabelText('E-mail').getAttribute('aria-invalid')).toBe('false')
+    expect(screen.getByLabelText('Senha').getAttribute('aria-invalid')).toBe('true')
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(onLogin).not.toHaveBeenCalled()
@@ -220,9 +220,9 @@ describe('Tela_Login', () => {
     await user.click(screen.getByTestId('login-entrar'))
 
     expect(document.getElementById('login-email-error').textContent).toBe(
-      'Enter a valid email address.',
+      'Informe um e-mail válido.',
     )
-    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByLabelText('E-mail').getAttribute('aria-invalid')).toBe('true')
     expect(screen.queryByTestId('login-erro')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -244,8 +244,8 @@ describe('Tela_Login', () => {
       expect(erro.textContent).toBe(mensagem)
       expect(erro.textContent).not.toBe(MSG_CREDENCIAIS)
       expect(erro.getAttribute('role')).toBe('alert')
-      expect(screen.getByLabelText('Email')).toHaveProperty('value', 'victor@email.com')
-      expect(screen.getByLabelText('Password')).toHaveProperty('value', '')
+      expect(screen.getByLabelText('E-mail')).toHaveProperty('value', 'victor@email.com')
+      expect(screen.getByLabelText('Senha')).toHaveProperty('value', '')
       expect(onLogin).not.toHaveBeenCalled()
       expect(sessaoSalva()).toBeNull()
       expect(screen.getByTestId('login-entrar')).toHaveProperty('disabled', false)
@@ -301,19 +301,19 @@ describe('Tela_Cadastro', () => {
   }
 
   async function preencher(user, { name = 'Ana Souza', email = 'ana@email.com', senha = 'segredo123', confirmacao = senha, objetivo = 'aprender' } = {}) {
-    if (name) await user.type(screen.getByLabelText('Name'), name)
-    if (email) await user.type(screen.getByLabelText('Email'), email)
-    if (senha) await user.type(screen.getByLabelText('Password'), senha)
-    if (confirmacao) await user.type(screen.getByLabelText('Confirm password'), confirmacao)
-    if (objetivo) await user.selectOptions(screen.getByLabelText('What do you want from Choosen?'), objetivo)
+    if (name) await user.type(screen.getByLabelText('Nome'), name)
+    if (email) await user.type(screen.getByLabelText('E-mail'), email)
+    if (senha) await user.type(screen.getByLabelText('Senha'), senha)
+    if (confirmacao) await user.type(screen.getByLabelText('Confirmar senha'), confirmacao)
+    if (objetivo) await user.selectOptions(screen.getByLabelText('O que você quer do Choosen?'), objetivo)
   }
 
   function campos() {
     return {
-      name: screen.getByLabelText('Name'),
-      email: screen.getByLabelText('Email'),
-      password: screen.getByLabelText('Password'),
-      confirmPassword: screen.getByLabelText('Confirm password'),
+      name: screen.getByLabelText('Nome'),
+      email: screen.getByLabelText('E-mail'),
+      password: screen.getByLabelText('Senha'),
+      confirmPassword: screen.getByLabelText('Confirmar senha'),
     }
   }
 
@@ -341,10 +341,10 @@ describe('Tela_Cadastro', () => {
     await user.click(screen.getByTestId('cadastro-criar'))
 
     const esperados = {
-      'signup-name': 'Name is required.',
-      'signup-email': 'Email is required.',
-      'signup-password': 'Password is required.',
-      'signup-confirm-password': 'Please confirm your password.',
+      'signup-name': 'Informe o nome.',
+      'signup-email': 'Informe o e-mail.',
+      'signup-password': 'Informe a senha.',
+      'signup-confirm-password': 'Confirme a senha.',
     }
     for (const [id, texto] of Object.entries(esperados)) {
       const erro = await screen.findByText(texto)
@@ -356,11 +356,11 @@ describe('Tela_Cadastro', () => {
     await preencher(user, { email: 'ana@email', senha: 'curta', confirmacao: 'outra' })
     await user.click(screen.getByTestId('cadastro-criar'))
 
-    expect((await screen.findByText('Enter a valid email address.')).id).toBe('signup-email-error')
-    expect(screen.getByText('Password must be at least 8 characters.').id).toBe(
+    expect((await screen.findByText('Informe um e-mail válido.')).id).toBe('signup-email-error')
+    expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.').id).toBe(
       'signup-password-error',
     )
-    expect(screen.getByText('Passwords do not match.').id).toBe('signup-confirm-password-error')
+    expect(screen.getByText('As senhas não conferem.').id).toBe('signup-confirm-password-error')
     expect(campos().name.getAttribute('aria-invalid')).toBe('false')
 
     expect(fetchMock).not.toHaveBeenCalled()
@@ -522,20 +522,20 @@ describe('Tela_Esqueci_Senha', () => {
     const user = userEvent.setup()
     const { onGoToLogin } = renderForgot()
 
-    expect(screen.getByLabelText('Email')).toHaveProperty('id', 'forgot-email')
+    expect(screen.getByLabelText('E-mail')).toHaveProperty('id', 'forgot-email')
     expect(screen.getByTestId('recuperar-enviar')).toHaveProperty('type', 'submit')
     await user.click(screen.getByTestId('voltar-para-login'))
     expect(onGoToLogin).toHaveBeenCalledTimes(1)
   })
 
   it.each([
-    ['vazio', '', 'Email is required.'],
-    ['inválido', 'ana@email', 'Enter a valid email address.'],
+    ['vazio', '', 'Informe o e-mail.'],
+    ['inválido', 'ana@email', 'Informe um e-mail válido.'],
   ])('com e-mail %s mostra o erro do campo sem requisição', async (_caso, valor, mensagem) => {
     const user = userEvent.setup()
     renderForgot()
 
-    const campo = screen.getByLabelText('Email')
+    const campo = screen.getByLabelText('E-mail')
     if (valor) await user.type(campo, valor)
     await user.click(screen.getByTestId('recuperar-enviar'))
 
@@ -556,7 +556,7 @@ describe('Tela_Esqueci_Senha', () => {
     )
     renderForgot()
 
-    await user.type(screen.getByLabelText('Email'), '  ana@email.com  ')
+    await user.type(screen.getByLabelText('E-mail'), '  ana@email.com  ')
     await user.click(screen.getByTestId('recuperar-enviar'))
 
     const sucesso = await screen.findByTestId('recuperar-sucesso')
@@ -585,13 +585,13 @@ describe('Tela_Esqueci_Senha', () => {
       fetchMock.mockImplementation(resposta)
       renderForgot()
 
-      await user.type(screen.getByLabelText('Email'), 'ana@email.com')
+      await user.type(screen.getByLabelText('E-mail'), 'ana@email.com')
       await user.click(screen.getByTestId('recuperar-enviar'))
 
       const alerta = await screen.findByText(`${MSG_PEDIDO_NAO_ENVIADO} ${detalhe}`)
       expect(alerta.getAttribute('role')).toBe('alert')
       expect(screen.queryByTestId('recuperar-sucesso')).toBeNull()
-      expect(screen.getByLabelText('Email')).toHaveProperty('value', 'ana@email.com')
+      expect(screen.getByLabelText('E-mail')).toHaveProperty('value', 'ana@email.com')
       expect(screen.getByTestId('recuperar-enviar')).toHaveProperty('disabled', false)
     },
   )
@@ -602,7 +602,7 @@ describe('Tela_Esqueci_Senha', () => {
     fetchMock.mockImplementation(() => pendente.promise)
     renderForgot()
 
-    await user.type(screen.getByLabelText('Email'), 'ana@email.com')
+    await user.type(screen.getByLabelText('E-mail'), 'ana@email.com')
     await user.click(screen.getByTestId('recuperar-enviar'))
 
     const botao = screen.getByTestId('recuperar-enviar')

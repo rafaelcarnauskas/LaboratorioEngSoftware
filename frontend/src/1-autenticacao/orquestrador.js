@@ -47,7 +47,7 @@ export {
 
 export const MENSAGEM_ERRO_CONEXAO = 'Não foi possível conectar ao servidor. Tente novamente.'
 export const MENSAGEM_ERRO_SERVIDOR = 'O servidor encontrou um problema. Tente novamente em instantes.'
-export const MENSAGEM_EMAIL_INVALIDO = 'Enter a valid email address.'
+export const MENSAGEM_EMAIL_INVALIDO = 'Informe um e-mail válido.'
 export const MENSAGEM_ACORDANDO_SERVIDOR = 'Acordando o servidor, isso pode levar até 1 minuto…'
 
 // No plano gratuito do Render o Backend dorme e leva cerca de 50 s para acordar.

@@ -4,12 +4,7 @@ import { categoryDefinitions, resolveCategory, searchOnServer, searchVideos } fr
 import { findsById } from '../../3-videos/modelo/findsIndex'
 import './SearchView.css'
 
-// Foto real do vídeo, quando o catálogo tem uma. Capas geradas (data:) ficam de
-// fora: para esses vídeos a ilustração do cartão funciona melhor.
-function fotoDoVideo(videoId) {
-  const imagem = findsById.get(videoId)?.image
-  return typeof imagem === 'string' && imagem !== '' && !imagem.startsWith('data:') ? imagem : null
-}
+import { fotoDoVideo } from '../modelo/fotoDoVideo'
 
 function SearchIcon({ name, size = 20 }) {
   const paths = {
@@ -102,7 +97,7 @@ function SaveVideoDialog({ video, lists, onSave, onClose }) {
 // A tela é dona do próprio termo: monta sempre vazia e sem filtros
 const categories = ['All', ...categoryDefinitions.map((item) => item.name)]
 
-export default function SearchView({ videos, lists, onListsChange, storageError, communities = communityList }) {
+export default function SearchView({ videos, lists, onListsChange, storageError, onOpenFind, communities = communityList }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [duration, setDuration] = useState('any')
@@ -161,6 +156,13 @@ export default function SearchView({ videos, lists, onListsChange, storageError,
     setSavingVideo(null)
   }
 
+  // O vídeo abre no Finds da comunidade dele, como na Home.
+  const podeAbrir = (videoId) => Boolean(onOpenFind && findsById.get(videoId)?.communityId)
+  const abrir = (videoId) => {
+    const find = findsById.get(videoId)
+    if (find?.communityId) onOpenFind(find.communityId, find.id)
+  }
+
   return (
     <div className="search-view">
       <header className="search-heading">
@@ -183,7 +185,7 @@ export default function SearchView({ videos, lists, onListsChange, storageError,
       <div className="search-results-toolbar">
         <div>
           <h2>{hasFilters ? 'Resultados da busca' : 'Explorar vídeos'}</h2>
-          <p role="status">{results.length} {results.length === 1 ? 'vídeo' : 'vídeos'}{hasFilters ? (results.length === 1 ? ' encontrado' : ' encontrados') : ' para inspirar uma ideia'} <span aria-hidden="true">·</span> Coleção de demonstração</p>
+          <p role="status">{results.length} {results.length === 1 ? 'vídeo' : 'vídeos'}{hasFilters ? (results.length === 1 ? ' encontrado' : ' encontrados') : ' para inspirar uma ideia'}</p>
         </div>
         <div className="search-selects">
           <label>Duração<select value={duration} onChange={(event) => setDuration(event.target.value)}><option value="any">Qualquer duração</option><option value="short">1 minuto ou menos</option><option value="long">Mais de 1 minuto</option></select></label>
@@ -207,10 +209,17 @@ export default function SearchView({ videos, lists, onListsChange, storageError,
         <div className="search-results-grid">
           {results.map((video) => {
             const saved = lists.some((list) => list.videoIds.includes(video.id))
-            const foto = fotoDoVideo(video.id)
+            const foto = fotoDoVideo(video.id, video.image)
             return (
               <article className="search-video-card" key={video.id}>
-                <div className="search-video-art" style={{ '--video-color': video.color }}>
+                <button
+                  className="search-video-art"
+                  type="button"
+                  style={{ '--video-color': video.color }}
+                  onClick={() => abrir(video.id)}
+                  disabled={!podeAbrir(video.id)}
+                  aria-label={`Assistir ${video.title}`}
+                >
                   {foto ? (
                     <img className="search-video-photo" src={foto} alt="" loading="lazy" />
                   ) : (
@@ -220,10 +229,13 @@ export default function SearchView({ videos, lists, onListsChange, storageError,
                     </>
                   )}
                   <span className="search-video-duration">{video.duration}</span>
-                </div>
+                  <span className="search-video-play" aria-hidden="true">▶</span>
+                </button>
                 <div className="search-video-body">
                   <span className="search-video-category" style={{ '--video-color': video.color }}>{resolveCategory(video.category)?.label ?? video.category}</span>
-                  <h3>{video.title}</h3>
+                  <h3>{podeAbrir(video.id)
+                    ? <button type="button" className="search-video-title" onClick={() => abrir(video.id)}>{video.title}</button>
+                    : video.title}</h3>
                   {video.summary && video.summary !== video.title && <p className="search-video-summary">{video.summary}</p>}
                   {video.authorId ? (
                     <button type="button" className="search-video-creator" aria-label={`Ver vídeos de ${video.creator}`}

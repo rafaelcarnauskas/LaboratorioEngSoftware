@@ -1,3 +1,4 @@
+import { finds } from '../../3-videos/modelo/finds'
 import { countByCommunity } from '../../3-videos/orquestrador'
 import { partitionCommunities } from '../orquestrador'
 import './CommunityView.css'
@@ -6,11 +7,26 @@ function formatMembers(count) {
   return count.toLocaleString('pt-BR')
 }
 
+// Até três capas reais (não geradas) dos vídeos da comunidade, para a faixa do card.
+function capasDa(communityId) {
+  return finds
+    .filter((find) => find.communityId === communityId)
+    .map((find) => find.image)
+    .filter((imagem) => typeof imagem === 'string' && imagem !== '' && !imagem.startsWith('data:'))
+    .slice(0, 3)
+}
+
 function CommunityCard({ community, isJoined, onJoin, onLeave, onOpen }) {
   const videoCount = countByCommunity(community.id)
+  const capas = capasDa(community.id)
 
   return (
-    <article className={`community-card community-card--${community.tone}`}>
+    <article className={`community-card community-card--${community.tone}${capas.length ? ' community-card--com-capas' : ''}`}>
+      {capas.length > 0 && (
+        <div className="community-card-capas" aria-hidden="true" onClick={() => onOpen(community)}>
+          {capas.map((capa) => <img key={capa} src={capa} alt="" loading="lazy" />)}
+        </div>
+      )}
       <button
         className="community-card-open"
         type="button"

@@ -34,7 +34,7 @@ export const finds = [
     caption: 'Final do basquete masculino no interusp 2026, vitória da Poli contra',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
   {
     id: 'sports-2',
@@ -48,7 +48,7 @@ export const finds = [
     caption: 'Treino intenso de judô hoje!',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
   {
     id: 'sports-3',
@@ -62,7 +62,7 @@ export const finds = [
     caption: 'Final do basquete masculino no interusp 2025, vitória da Poli contra',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
   {
     id: 'cute-1',
@@ -76,7 +76,7 @@ export const finds = [
     caption: 'Aniversário da minha princesinha',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
   {
     id: 'cute-2',
@@ -90,7 +90,7 @@ export const finds = [
     caption: 'Aurora no seu descanso da tarde!',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
   {
     id: 'cute-3',
@@ -104,7 +104,7 @@ export const finds = [
     caption: 'Dia de petshop',
     likes: 1069,
     commentCount: 100,
-    postedAt: '1 hour ago',
+    postedAt: 'há 1 hora',
   },
 ]
 

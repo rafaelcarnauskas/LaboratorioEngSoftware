@@ -32,8 +32,8 @@ export function lerRedefinicaoDaUrl(search) {
 export const TAMANHO_MINIMO_SENHA = 8
 export const TAMANHO_MAXIMO_SENHA = 128
 
-export const MENSAGEM_TAMANHO_SENHA = `Password must be between ${TAMANHO_MINIMO_SENHA} and ${TAMANHO_MAXIMO_SENHA} characters.`
-export const MENSAGEM_CONFIRMACAO_DIFERENTE = 'Passwords do not match.'
+export const MENSAGEM_TAMANHO_SENHA = `A senha precisa ter entre ${TAMANHO_MINIMO_SENHA} e ${TAMANHO_MAXIMO_SENHA} caracteres.`
+export const MENSAGEM_CONFIRMACAO_DIFERENTE = 'As senhas não conferem.'
 
 // Devolve só as regras violadas: `{ password?, confirmPassword? }`.
 // Objeto vazio → o formulário pode ser enviado (8 ≤ nova.length ≤ 128 e

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import time
 from datetime import datetime
 
 from sqlalchemy import delete, select
@@ -57,6 +58,9 @@ TABELAS = {
     catalogo.VIDEO_PUBLICO: VideoPublico,
 }
 LIMITE_LISTAGEM = 500
+# Por quanto tempo a resposta de ``servico``/``permissao`` fica guardada em memória.
+# No Render o banco fica longe e cada conferência custava duas idas e voltas por chamada.
+VALIDADE_PERMISSOES_S = 60.0
 
 
 class AcessoNegado(PermissionError):
@@ -111,6 +115,8 @@ def _mais_antigo(atual, dados: dict) -> bool:
 class ServidorDadosCompartilhados:
     def __init__(self, engine: Engine) -> None:
         self._fabrica = sessionmaker(bind=engine)
+        # (servico_id, tabela) -> (expira_em, pode_ler, pode_escrever)
+        self._permissoes: dict[tuple[str, str], tuple[float, bool, bool]] = {}
 
     # --- controle de acesso -------------------------------------------------
 
@@ -120,10 +126,25 @@ class ServidorDadosCompartilhados:
             return None
         return sessao.get(Permissao, (servico_id, tabela))
 
+    def _direitos(self, sessao: Session, servico_id: str, tabela: str) -> tuple[bool, bool]:
+        """``(pode_ler, pode_escrever)``, guardados por ``VALIDADE_PERMISSOES_S`` segundos."""
+        agora = time.monotonic()
+        guardado = self._permissoes.get((servico_id, tabela))
+        if guardado is not None and guardado[0] > agora:
+            return guardado[1], guardado[2]
+        permissao = self._permissao(sessao, servico_id, tabela)
+        direitos = (False, False) if permissao is None else (bool(permissao.pode_ler), bool(permissao.pode_escrever))
+        self._permissoes[(servico_id, tabela)] = (agora + VALIDADE_PERMISSOES_S, *direitos)
+        return direitos
+
+    def esquecer_permissoes(self) -> None:
+        """Descarta as permissões guardadas (a próxima conferência relê o banco)."""
+        self._permissoes.clear()
+
     def _exigir(self, sessao: Session, servico_id: str, tabela: str, escrever: bool) -> None:
         _modelo(tabela)
-        permissao = self._permissao(sessao, servico_id, tabela)
-        permitido = permissao is not None and (permissao.pode_escrever if escrever else permissao.pode_ler)
+        pode_ler, pode_escrever = self._direitos(sessao, servico_id, tabela)
+        permitido = pode_escrever if escrever else pode_ler
         if not permitido:
             acao = "escrever em" if escrever else "ler"
             raise AcessoNegado(f"O serviço {servico_id} não pode {acao} {tabela}.")
@@ -255,6 +276,7 @@ class ServidorDadosCompartilhados:
         informado; os demais mantêm o hash atual (ou nenhum)."""
         credenciais = credenciais or {}
         urls = urls or {}
+        self.esquecer_permissoes()
         with self._fabrica.begin() as sessao:
             for servico_id, nome in catalogo.SERVICOS.items():
                 servico = sessao.get(Servico, servico_id)

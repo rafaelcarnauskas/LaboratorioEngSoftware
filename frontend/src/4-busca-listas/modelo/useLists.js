@@ -6,12 +6,9 @@ import { legacyVideoIds } from './videoCatalog'
 const storageKey = 'choosen.lists.v1'
 const tones = ['gold', 'blue', 'green', 'purple']
 
+// Sem listas de exemplo: quem nunca salvou nada começa vazio (a tela convida a salvar).
 function createInitialLists() {
-  return [
-    { id: 'watch-later', name: 'Assistir depois', description: 'Boas descobertas, guardadas para o momento certo.', tone: 'gold', videoIds: ['curiosities-1', 'curiosities-2'], updatedAt: 3 },
-    { id: 'learn-something-new', name: 'Aprender algo novo', description: 'Pequenas descobertas. Um pouco mais de conhecimento cada dia.', tone: 'blue', videoIds: ['tips-1', 'tips-2'], updatedAt: 2 },
-    { id: 'everyday-inspiration', name: 'Inspiração do dia a dia', description: 'Ideias novas para um dia mais equilibrado.', tone: 'green', videoIds: ['tips-2', 'sports-4'], updatedAt: 1 },
-  ]
+  return []
 }
 
 // Listas salvas antes de o catálogo vir do back guardavam ids numéricos (1 a 9).

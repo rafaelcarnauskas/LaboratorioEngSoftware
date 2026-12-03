@@ -154,6 +154,14 @@ class CommentRequest(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class CommentResponse(BaseModel):
+    id: str
+    author: str
+    avatar: str | None = None
+    text: str
+    postedAt: str
+
+
 class PlaybackResponse(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
@@ -443,6 +451,13 @@ def create_router(
     @router.delete("/{video_id}/curtida", response_model=VideoResponse, name="descurtir_video")
     def unlike(video_id: str, user: Any = Depends(current_user_dependency)) -> Video:
         return _interagir(videos.curtir, video_id, _user_id(user), False)
+
+    @router.get("/{video_id}/comentarios", response_model=list[CommentResponse], name="comentarios_do_video")
+    def comments(video_id: str) -> list[dict]:
+        try:
+            return videos.comentarios(video_id)
+        except VideoNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Vídeo não encontrado.") from error
 
     @router.post("/{video_id}/comentarios", response_model=VideoResponse, status_code=201,
                  name="comentar_video")

@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Float, Integer, String, cast, delete, func, literal, null, select, union_all
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -158,12 +158,47 @@ def _contar(sessao: Session, modelo, video_id: str) -> int:
     return sessao.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
 
 
-def _contar_por_video(sessao: Session, modelo, ids: list[str]) -> dict[str, int]:
-    """Contagem de vários vídeos numa consulta só (com o banco remoto, uma por vídeo custava segundos)."""
+def _agregados(sessao: Session, ids: list[str], usuario_id: str | None):
+    """Notas, minha nota, curtidas, comentários e arquivos de vários vídeos numa consulta só.
+
+    Com o banco longe do servidor (Render nos EUA, banco em São Paulo), cada consulta
+    é uma ida e volta; as cinco separadas custavam perto de 1 s por lista.
+    Devolve ``(resumo, minhas, curtidas, comentarios, tamanhos)``.
+    """
+    resumo, minhas, curtidas, comentarios, tamanhos = {}, {}, {}, {}, {}
     if not ids:
-        return {}
-    return dict(sessao.execute(select(modelo.video_id, func.count()).where(modelo.video_id.in_(ids))
-                               .group_by(modelo.video_id)).all())
+        return resumo, minhas, curtidas, comentarios, tamanhos
+
+    def linha(video_id, tipo, numero, inteiro, texto):
+        return [video_id.label("video_id"), literal(tipo, String).label("tipo"),
+                cast(numero, Float).label("numero"), cast(inteiro, Integer).label("inteiro"),
+                cast(texto, String).label("texto")]
+
+    partes = [
+        select(*linha(Avaliacao.video_id, "n", func.avg(Avaliacao.nota), func.count(), null()))
+        .where(Avaliacao.video_id.in_(ids)).group_by(Avaliacao.video_id),
+        select(*linha(Curtida.video_id, "c", null(), func.count(), null()))
+        .where(Curtida.video_id.in_(ids)).group_by(Curtida.video_id),
+        select(*linha(Comentario.video_id, "k", null(), func.count(), null()))
+        .where(Comentario.video_id.in_(ids)).group_by(Comentario.video_id),
+        select(*linha(ArquivoMidia.video_id, "f", null(), ArquivoMidia.tamanho, ArquivoMidia.nome))
+        .where(ArquivoMidia.video_id.in_(ids)),
+    ]
+    if usuario_id is not None:
+        partes.append(select(*linha(Avaliacao.video_id, "m", Avaliacao.nota, null(), Avaliacao.comentario))
+                      .where(Avaliacao.video_id.in_(ids), Avaliacao.usuario_id == usuario_id))
+    for video_id, tipo, numero, inteiro, texto in sessao.execute(union_all(*partes)):
+        if tipo == "n":
+            resumo[video_id] = (numero, inteiro)
+        elif tipo == "m":
+            minhas[video_id] = (int(numero), texto)
+        elif tipo == "c":
+            curtidas[video_id] = inteiro
+        elif tipo == "k":
+            comentarios[video_id] = inteiro
+        else:
+            tamanhos.setdefault(video_id, {})[texto] = inteiro
+    return resumo, minhas, curtidas, comentarios, tamanhos
 
 
 class VideoService:
@@ -274,14 +309,7 @@ class VideoService:
     def _montar(self, sessao: Session, linhas: list[VideoTabela], usuario_id: str | None = None) -> list[Video]:
         autores = self._autores({l.autor_id for l in linhas})
         ids = [l.id for l in linhas]
-        resumo, minhas = self._avaliacoes(sessao, ids, usuario_id)
-        curtidas = _contar_por_video(sessao, Curtida, ids)
-        comentarios = _contar_por_video(sessao, Comentario, ids)
-        tamanhos: dict[str, dict[str, int]] = {}
-        for video_id, nome, tamanho in sessao.execute(
-                select(ArquivoMidia.video_id, ArquivoMidia.nome, ArquivoMidia.tamanho)
-                .where(ArquivoMidia.video_id.in_(ids))):
-            tamanhos.setdefault(video_id, {})[nome] = tamanho
+        resumo, minhas, curtidas, comentarios, tamanhos = _agregados(sessao, ids, usuario_id)
         agora = agora_utc()
         videos = []
         for l in linhas:
@@ -400,6 +428,23 @@ class VideoService:
             sessao.flush()
             self._outbox.registrar(sessao, VIDEO_ATUALIZADO, video_id, self._conteudo(sessao, linha))
         return self.get_video(video_id, usuario_id)
+
+    def comentarios(self, video_id: str, limite: int = 200) -> list[dict]:
+        """Comentários de um vídeo publicado, mais recentes primeiro, com o autor."""
+        with self._fabrica() as sessao:
+            self._publicado(sessao, video_id)
+            linhas = list(sessao.scalars(
+                select(Comentario).where(Comentario.video_id == video_id)
+                .order_by(Comentario.criado_em.desc(), Comentario.id).limit(limite)))
+        autores = self._autores({l.usuario_id for l in linhas})
+        agora = agora_utc()
+        return [{
+            "id": l.id,
+            "author": autores.get(l.usuario_id, {}).get("username", ""),
+            "avatar": autores.get(l.usuario_id, {}).get("foto_url") or None,
+            "text": l.texto,
+            "postedAt": tempo_relativo(l.criado_em, agora),
+        } for l in linhas]
 
     # --- avaliação -------------------------------------------------------------------
 

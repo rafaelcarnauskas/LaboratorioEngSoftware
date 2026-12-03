@@ -934,3 +934,16 @@
     transform: none;
   }
 }
+
+/* Capa real: a primeira foto da lista e a de cada vídeo. */
+.list-cover-photo { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: 0.9; }
+.list-cover:has(.list-cover-photo)::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 45%, #1f273799); }
+.lists-video-thumb { overflow: hidden; }
+.lists-video-thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lists-video-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.lists-video-open:disabled { cursor: default; }
+.lists-video-open:not(:disabled):hover h2, .lists-video-open:focus-visible h2 { color: #f2b844; }
+.lists-video-open:focus-visible { outline: 2px solid #f2b844; outline-offset: 4px; border-radius: 10px; }
