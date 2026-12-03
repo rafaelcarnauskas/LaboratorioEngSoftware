@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   aoSessaoInvalida,
   ErroConexao,
+  ErroTempoEsgotado,
   login,
   logout,
   obterPerfil,
@@ -146,6 +147,7 @@ describe('tempo limite de 10 s (Requisito 12.8)', () => {
     remover()
 
     expect(resultado).toBeInstanceOf(ErroConexao)
+    expect(resultado).toBeInstanceOf(ErroTempoEsgotado)
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
     expect(stub.snapshot()).toEqual({ [SESSION_KEY]: valida })
     expect(ouvinte).not.toHaveBeenCalled()
@@ -163,5 +165,14 @@ describe('tempo limite de 10 s (Requisito 12.8)', () => {
     await verificacao
 
     expect(stub.snapshot()).toEqual({})
+  })
+
+  it('erro de rede antes do prazo é ErroConexao, não ErroTempoEsgotado', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    const erro = await login('victor@email.com', 'choosen123').catch((e) => e)
+
+    expect(erro).toBeInstanceOf(ErroConexao)
+    expect(erro).not.toBeInstanceOf(ErroTempoEsgotado)
   })
 })

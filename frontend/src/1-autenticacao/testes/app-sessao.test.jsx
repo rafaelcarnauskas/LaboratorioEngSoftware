@@ -7,12 +7,14 @@
 // e a Comunicacao_Frontend reais rodam por baixo do App. O `localStorage` é o
 // stub em memória: as features vizinhas (comunidades, histórico, finds) leem
 // dele sem tocar na rede. Os timers são reais: o splash de 1500 ms é esperado
-// com `findBy*` e um prazo maior que ele.
+// com `findBy*` e um prazo maior que ele. A exceção é o bloco do cold start,
+// que usa timers falsos para avançar os prazos de 10 s.
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../app/App'
-import { MENSAGEM_ERRO_CONEXAO, MENSAGEM_ERRO_SERVIDOR } from '../orquestrador'
+import { MENSAGEM_ACORDANDO_SERVIDOR, MENSAGEM_ERRO_CONEXAO, MENSAGEM_ERRO_SERVIDOR } from '../orquestrador'
+import { TEMPO_LIMITE_MS } from '../modelo/comunicacao'
 import { installLocalStorageStub } from '../../tests/helpers/localStorageStub'
 import { perfilPadrao, semearSessao } from '../../tests/helpers/sessaoValida'
 
@@ -201,6 +203,172 @@ describe('App.jsx: confirmação da sessão salva no carregamento', { timeout: 1
     expect(document.body.textContent).not.toContain('Traceback')
     expect(storage.raw(SESSION_KEY)).toBe(salvaAntes)
     expect(screen.getByTestId('sessao-tentar-novamente')).toBeTruthy()
+  })
+})
+
+describe('App.jsx: confirmação da sessão com o Backend acordando (cold start)', { timeout: 15_000 }, () => {
+  // `fetch` que só termina quando o prazo de 10 s aborta o pedido.
+  const semResposta = ({ signal }) =>
+    new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')))
+    })
+  // Avança os timers falsos dentro do `act`, aplicando as atualizações do React.
+  const avancar = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const acordando = () => screen.queryByTestId('sessao-acordando')
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('tempo esgotado mostra "Acordando o servidor…" no splash, tenta de novo e abre a Home', async () => {
+    semearSessao(storage)
+    const segunda = adiado()
+    let chamadas = 0
+    simularRotas({
+      'GET /usuarios/me': (init) => {
+        chamadas += 1
+        return chamadas === 1 ? semResposta(init) : segunda.promise
+      },
+    })
+    render(<App />)
+
+    await avancar(TEMPO_LIMITE_MS - 1)
+    expect(splash()).toBeTruthy()
+    // A região viva já existe no splash, vazia até o primeiro tempo esgotado.
+    expect(acordando().getAttribute('role')).toBe('status')
+    expect(acordando().textContent).toBe('')
+
+    await avancar(1)
+    expect(splash()).toBeTruthy()
+    expect(acordando().textContent).toBe(MENSAGEM_ACORDANDO_SERVIDOR)
+    expect(acordando().getAttribute('role')).toBe('status')
+    expect(screen.queryByTestId('sessao-falha')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    segunda.resolve(respostaJson(200, perfilAna))
+    vi.useRealTimers()
+
+    expect(await saudacao('Ana')).toBeTruthy()
+    expect(acordando()).toBeNull()
+    expect(sessaoSalva().user.name).toBe('Ana Souza')
+  })
+
+  it('sem resposta em 60 s cai na tela de falha atual e mantém a sessão', async () => {
+    semearSessao(storage)
+    const salvaAntes = storage.raw(SESSION_KEY)
+    simularRotas({ 'GET /usuarios/me': semResposta })
+    render(<App />)
+
+    for (let tentativa = 1; tentativa < 6; tentativa += 1) {
+      await avancar(TEMPO_LIMITE_MS)
+      expect(acordando().textContent).toBe(MENSAGEM_ACORDANDO_SERVIDOR)
+      expect(screen.queryByTestId('sessao-falha')).toBeNull()
+    }
+    await avancar(TEMPO_LIMITE_MS)
+
+    const falha = screen.getByTestId('sessao-falha')
+    expect(falha.textContent).toBe(MENSAGEM_ERRO_CONEXAO)
+    expect(acordando()).toBeNull()
+    expect(splash()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    expect(storage.raw(SESSION_KEY)).toBe(salvaAntes)
+    expect(screen.getByTestId('sessao-tentar-novamente')).toBeTruthy()
+  })
+
+  it.each([
+    ['erro de rede', () => Promise.reject(new TypeError('Failed to fetch')), MENSAGEM_ERRO_CONEXAO],
+    ['503', () => respostaErro(503, 'indisponivel', 'Indisponível'), MENSAGEM_ERRO_SERVIDOR],
+  ])('%s mostra a tela de falha sem a mensagem de acordando nem nova tentativa', async (_caso, resposta, mensagem) => {
+    semearSessao(storage)
+    simularRotas({ 'GET /usuarios/me': resposta })
+    render(<App />)
+
+    await avancar(1500)
+    expect(screen.getByTestId('sessao-falha').textContent).toBe(mensagem)
+    expect(acordando()).toBeNull()
+
+    await avancar(60_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Tentar novamente" depois dos 60 s passa de novo pela espera e abre a Home quando o Backend responde', async () => {
+    semearSessao(storage)
+    const oitava = adiado()
+    let chamadas = 0
+    simularRotas({
+      'GET /usuarios/me': (init) => {
+        chamadas += 1
+        return chamadas <= 7 ? semResposta(init) : oitava.promise
+      },
+    })
+    render(<App />)
+
+    await avancar(6 * TEMPO_LIMITE_MS)
+    expect(screen.getByTestId('sessao-falha').textContent).toBe(MENSAGEM_ERRO_CONEXAO)
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+
+    await act(async () => screen.getByTestId('sessao-tentar-novamente').click())
+
+    // Nova confirmação: splash sem o aviso até o novo tempo esgotado.
+    expect(splash()).toBeTruthy()
+    expect(acordando().textContent).toBe('')
+    expect(fetchMock).toHaveBeenCalledTimes(7)
+
+    await avancar(TEMPO_LIMITE_MS)
+    expect(splash()).toBeTruthy()
+    expect(acordando().textContent).toBe(MENSAGEM_ACORDANDO_SERVIDOR)
+    expect(screen.queryByTestId('sessao-falha')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(8)
+
+    oitava.resolve(respostaJson(200, perfilAna))
+    vi.useRealTimers()
+
+    expect(await saudacao('Ana')).toBeTruthy()
+    expect(sessaoSalva().user.name).toBe('Ana Souza')
+  })
+
+  it('desmontar o App durante a espera não dispara nova tentativa nem erro', async () => {
+    semearSessao(storage)
+    const erroNoConsole = vi.spyOn(console, 'error')
+    simularRotas({ 'GET /usuarios/me': semResposta })
+    const { unmount } = render(<App />)
+
+    await avancar(TEMPO_LIMITE_MS)
+    expect(acordando().textContent).toBe(MENSAGEM_ACORDANDO_SERVIDOR)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    unmount()
+    // O pedido em andamento estoura em 10 s; nenhum outro começa depois.
+    await avancar(60_000)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(erroNoConsole).not.toHaveBeenCalled()
+    erroNoConsole.mockRestore()
+  })
+
+  it('401 depois de um tempo esgotado abre a Tela_Login e remove choosen.session', async () => {
+    semearSessao(storage)
+    let chamadas = 0
+    simularRotas({
+      'GET /usuarios/me': (init) => {
+        chamadas += 1
+        return chamadas === 1 ? semResposta(init) : respostaErro(401, 'sessao_invalida', 'Sessão inválida.')
+      },
+    })
+    render(<App />)
+
+    await avancar(TEMPO_LIMITE_MS)
+    vi.useRealTimers()
+
+    expect(await telaLogin()).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(sessaoSalva()).toBeNull()
+    expect(screen.queryByTestId('sessao-falha')).toBeNull()
+    expect(splash()).toBeNull()
   })
 })
 
