@@ -13,7 +13,9 @@ import {
   ErroRequisicao,
   ErroServidor,
   ErroSessaoInvalida,
+  ErroTempoEsgotado,
   ErroValidacao,
+  TEMPO_LIMITE_MS,
   aoSessaoInvalida,
   alterarSenha,
   atualizarPerfil as atualizarPerfilNoBackend,
@@ -46,6 +48,16 @@ export {
 export const MENSAGEM_ERRO_CONEXAO = 'Não foi possível conectar ao servidor. Tente novamente.'
 export const MENSAGEM_ERRO_SERVIDOR = 'O servidor encontrou um problema. Tente novamente em instantes.'
 export const MENSAGEM_EMAIL_INVALIDO = 'Enter a valid email address.'
+export const MENSAGEM_ACORDANDO_SERVIDOR = 'Acordando o servidor, isso pode levar até 1 minuto…'
+
+// No plano gratuito do Render o Backend dorme e leva cerca de 50 s para acordar.
+// A confirmação da sessão aceita esperar até este total antes de desistir.
+// A espera é contada em tentativas de `TEMPO_LIMITE_MS` cada (só se repete o
+// pedido que estourou o prazo), então ela só vale exatamente este total se
+// `TEMPO_LIMITE_MS` dividir este valor; senão o arredondamento para cima a
+// estende. O teste do orquestrador fixa essa relação.
+export const ESPERA_ACORDAR_MS = 60_000
+export const TENTATIVAS_ACORDAR = Math.ceil(ESPERA_ACORDAR_MS / TEMPO_LIMITE_MS)
 
 /**
  * Texto para a tela exibir a partir de um erro rejeitado por este módulo.
@@ -190,16 +202,26 @@ export async function logOut() {
  * Perfil_Publico (10.7), atualizado também na sessão salva. Em 401 resolve
  * `null` (a sessão já foi limpa). Rejeita com `ErroConexao`/`ErroServidor`,
  * mantendo `choosen.session` (10.8).
+ *
+ * Backend dormindo (cold start): só quando o prazo do pedido estoura
+ * (`ErroTempoEsgotado`), tenta de novo na hora, com o mesmo prazo de 10 s por
+ * tentativa, até somar `ESPERA_ACORDAR_MS` (6 tentativas). `aoAcordando` é
+ * chamado uma vez, no primeiro tempo esgotado. `aindaValido` é consultado
+ * antes de cada nova tentativa: `false` (tela desmontada) encerra a espera.
+ * Rede fora, 5xx e outros erros rejeitam na primeira vez, como antes.
  */
-export async function restoreSession() {
+export async function restoreSession({ aoAcordando, aindaValido = () => true } = {}) {
   if (getToken() === null) return null
-  try {
-    const perfil = await obterPerfil()
-    updateSessionUser(perfil)
-    return perfil
-  } catch (erro) {
-    if (erro instanceof ErroSessaoInvalida) return null
-    throw erro
+  for (let tentativa = 1; ; tentativa += 1) {
+    try {
+      const perfil = await obterPerfil()
+      updateSessionUser(perfil)
+      return perfil
+    } catch (erro) {
+      if (erro instanceof ErroSessaoInvalida) return null
+      if (!(erro instanceof ErroTempoEsgotado) || tentativa >= TENTATIVAS_ACORDAR || !aindaValido()) throw erro
+      if (tentativa === 1) aoAcordando?.()
+    }
   }
 }
 

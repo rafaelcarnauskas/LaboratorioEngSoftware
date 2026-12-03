@@ -382,6 +382,123 @@ describe('restoreSession no carregamento (Requisitos 10.6–10.8)', () => {
   })
 })
 
+describe('restoreSession com o Backend acordando (cold start)', () => {
+  // `fetch` que só termina quando o `signal` é abortado pelo prazo de 10 s.
+  function fetchQueSoTerminaNoAbort(_url, { signal }) {
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        reject(new DOMException('The operation was aborted.', 'AbortError'))
+      })
+    })
+  }
+
+  // Acompanha a Promise sem deixá-la rejeitar solta.
+  function acompanhar(promessa) {
+    const estado = { resultado: 'pendente' }
+    estado.fim = promessa.then(
+      (valor) => {
+        estado.resultado = { valor }
+      },
+      (erro) => {
+        estado.resultado = { erro }
+      },
+    )
+    return estado
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a espera total é de 60 s', () => {
+    expect(orquestrador.ESPERA_ACORDAR_MS).toBe(60_000)
+  })
+
+  it('as tentativas de TEMPO_LIMITE_MS somam exatamente a espera total', () => {
+    expect(comunicacao.TEMPO_LIMITE_MS * orquestrador.TENTATIVAS_ACORDAR).toBe(orquestrador.ESPERA_ACORDAR_MS)
+  })
+
+  it('tempo esgotado avisa uma vez, tenta de novo na hora e resolve com o perfil', async () => {
+    await iniciarSessao()
+    fetchMock
+      .mockImplementationOnce(fetchQueSoTerminaNoAbort)
+      .mockImplementationOnce(fetchQueSoTerminaNoAbort)
+      .mockResolvedValueOnce(respostaJson(200, perfil))
+    const aoAcordando = vi.fn()
+
+    const estado = acompanhar(restoreSession({ aoAcordando }))
+    await vi.advanceTimersByTimeAsync(comunicacao.TEMPO_LIMITE_MS - 1)
+    expect(aoAcordando).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(aoAcordando).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(comunicacao.TEMPO_LIMITE_MS)
+    await estado.fim
+
+    expect(estado.resultado).toEqual({ valor: perfil })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(aoAcordando).toHaveBeenCalledTimes(1)
+    expect(sessaoSalva().user).toEqual(perfil)
+  })
+
+  it('sem resposta em 60 s rejeita com ErroConexao depois de 6 tentativas e mantém a sessão', async () => {
+    await iniciarSessao()
+    const antes = stub.raw(SESSION_KEY)
+    fetchMock.mockImplementation(fetchQueSoTerminaNoAbort)
+    const aoAcordando = vi.fn()
+
+    const estado = acompanhar(restoreSession({ aoAcordando }))
+    await vi.advanceTimersByTimeAsync(60_000 - 1)
+    expect(estado.resultado).toBe('pendente')
+
+    await vi.advanceTimersByTimeAsync(1)
+    await estado.fim
+
+    expect(estado.resultado.erro).toBeInstanceOf(ErroConexao)
+    expect(mensagemDeErro(estado.resultado.erro)).toBe(MENSAGEM_ERRO_CONEXAO)
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    expect(aoAcordando).toHaveBeenCalledTimes(1)
+    expect(stub.raw(SESSION_KEY)).toBe(antes)
+  })
+
+  it.each([
+    ['erro de rede', () => Promise.reject(new TypeError('Failed to fetch')), ErroConexao],
+    ['502', () => Promise.resolve(respostaErro(502, 'bad_gateway')), ErroServidor],
+    ['503', () => Promise.resolve(respostaErro(503, 'indisponivel')), ErroServidor],
+  ])('%s rejeita na primeira tentativa, sem esperar o Backend acordar', async (_caso, resposta, Classe) => {
+    await iniciarSessao()
+    fetchMock.mockImplementation(resposta)
+    const aoAcordando = vi.fn()
+
+    await expect(restoreSession({ aoAcordando })).rejects.toBeInstanceOf(Classe)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(aoAcordando).not.toHaveBeenCalled()
+  })
+
+  it('aindaValido() false encerra a espera sem nova tentativa', async () => {
+    await iniciarSessao()
+    fetchMock.mockImplementation(fetchQueSoTerminaNoAbort)
+    const aoAcordando = vi.fn()
+
+    const estado = acompanhar(restoreSession({ aoAcordando, aindaValido: () => false }))
+    await vi.advanceTimersByTimeAsync(comunicacao.TEMPO_LIMITE_MS)
+    await estado.fim
+
+    expect(estado.resultado.erro).toBeInstanceOf(ErroConexao)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(aoAcordando).not.toHaveBeenCalled()
+  })
+})
+
 describe('onSessionExpired (Requisitos 10.4 e 12.11)', () => {
   it('chama o callback uma única vez com várias respostas 401 simultâneas', async () => {
     await iniciarSessao()

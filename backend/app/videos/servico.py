@@ -45,7 +45,7 @@ from app.mensageria import (
 from app.mensageria.outbox import Outbox
 
 from . import midia
-from .modelo import Avaliacao, Comentario, Curtida, Reproducao, Video, VideoTabela
+from .modelo import ArquivoMidia, Avaliacao, Comentario, Curtida, Reproducao, Video, VideoTabela
 
 logger = logging.getLogger("choosen.videos")
 
@@ -89,7 +89,7 @@ CAMPOS_ARQUIVO = {
 }
 MAX_IMPORTACAO_BYTES = 2 * 1024 * 1024
 MAX_IMPORTACAO_REGISTROS = 1000
-MAX_ENVIO_BYTES = 1024**3  # 1 GB por vídeo enviado
+MAX_ENVIO_BYTES = 300 * 1024**2  # 300 MB por vídeo enviado (os convertidos vão para o banco)
 _OBRIGATORIAS = {"titulo", "categoria", "duracao_segundos", "comunidade_id"}
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_DURACAO = 86400
@@ -158,6 +158,14 @@ def _contar(sessao: Session, modelo, video_id: str) -> int:
     return sessao.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
 
 
+def _contar_por_video(sessao: Session, modelo, ids: list[str]) -> dict[str, int]:
+    """Contagem de vários vídeos numa consulta só (com o banco remoto, uma por vídeo custava segundos)."""
+    if not ids:
+        return {}
+    return dict(sessao.execute(select(modelo.video_id, func.count()).where(modelo.video_id.in_(ids))
+                               .group_by(modelo.video_id)).all())
+
+
 class VideoService:
     def __init__(self, fabrica: sessionmaker, outbox: Outbox, dados: ClienteDadosCompartilhados,
                  midia_dir: Path | None = None) -> None:
@@ -212,10 +220,7 @@ class VideoService:
 
     def arquivo_capa(self, video_id: str) -> Path:
         self.get_video(video_id)  # só vídeo publicado
-        caminho = midia.capa(self.midia_dir, video_id) if self.midia_dir else None
-        if caminho is None:
-            raise VideoNotFoundError(video_id)
-        return caminho
+        return self._em_cache(video_id, "capa.jpg")
 
     def arquivo_midia(self, video_id: str, q: int) -> Path:
         """Arquivo de um vídeo publicado; VideoNotFoundError se removido, rascunho ou sem arquivo."""
@@ -223,9 +228,24 @@ class VideoService:
             linha = sessao.get(VideoTabela, video_id)
             if linha is None or linha.status != "publicado":
                 raise VideoNotFoundError(video_id)
-        caminho = midia.arquivo(self.midia_dir, video_id, q) if self.midia_dir else None
-        if caminho is None:
+        return self._em_cache(video_id, f"{q}.mp4")
+
+    def _em_cache(self, video_id: str, nome: str) -> Path:
+        """Caminho na pasta (cache); se não estiver lá, traz do banco e grava antes de devolver."""
+        if self.midia_dir is None or not midia._ID_VALIDO.match(video_id):
             raise VideoNotFoundError(video_id)
+        if (existente := midia._dentro(self.midia_dir, video_id, nome)) is not None:
+            return existente
+        caminho = self.midia_dir / video_id / nome
+        with self._fabrica() as sessao:
+            conteudo = sessao.scalar(select(ArquivoMidia.conteudo).where(
+                ArquivoMidia.video_id == video_id, ArquivoMidia.nome == nome))
+        if conteudo is None:
+            raise VideoNotFoundError(video_id)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        provisorio = caminho.with_name(f".{nome}.{uuid4().hex}")
+        provisorio.write_bytes(conteudo)
+        provisorio.replace(caminho)
         return caminho
 
     def _autores(self, autor_ids: set[str]) -> dict[str, dict]:
@@ -253,7 +273,15 @@ class VideoService:
 
     def _montar(self, sessao: Session, linhas: list[VideoTabela], usuario_id: str | None = None) -> list[Video]:
         autores = self._autores({l.autor_id for l in linhas})
-        resumo, minhas = self._avaliacoes(sessao, [l.id for l in linhas], usuario_id)
+        ids = [l.id for l in linhas]
+        resumo, minhas = self._avaliacoes(sessao, ids, usuario_id)
+        curtidas = _contar_por_video(sessao, Curtida, ids)
+        comentarios = _contar_por_video(sessao, Comentario, ids)
+        tamanhos: dict[str, dict[str, int]] = {}
+        for video_id, nome, tamanho in sessao.execute(
+                select(ArquivoMidia.video_id, ArquivoMidia.nome, ArquivoMidia.tamanho)
+                .where(ArquivoMidia.video_id.in_(ids))):
+            tamanhos.setdefault(video_id, {})[nome] = tamanho
         agora = agora_utc()
         videos = []
         for l in linhas:
@@ -261,15 +289,15 @@ class VideoService:
             videos.append(Video(
                 id=l.id, title=l.titulo, category=l.categoria, community_id=l.comunidade_id,
                 niche_id=l.nicho_id, author=autor.get("username", ""), avatar=autor.get("foto_url") or None,
-                image=l.thumbnail_url, caption=l.legenda, likes=_contar(sessao, Curtida, l.id),
-                comment_count=_contar(sessao, Comentario, l.id),
+                image=l.thumbnail_url, caption=l.legenda, likes=curtidas.get(l.id, 0),
+                comment_count=comentarios.get(l.id, 0),
                 posted_at=tempo_relativo(l.publicado_em, agora), duration=l.duracao_segundos,
                 media_url=l.midia_url,
                 media_avaliacao=round(float(resumo[l.id][0]), 2) if l.id in resumo else None,
                 total_avaliacoes=resumo.get(l.id, (None, 0))[1],
                 minha_avaliacao=minhas.get(l.id, (None, None))[0],
                 meu_comentario=minhas.get(l.id, (None, None))[1],
-                midias=tuple(midia.midias(self.midia_dir, l.id, l.duracao_segundos)) if self.midia_dir else (),
+                midias=tuple(midia.midias(tamanhos.get(l.id, {}), l.id, l.duracao_segundos)),
             ))
         return videos
 
@@ -490,7 +518,7 @@ class VideoService:
         return self.get_video(d["id"])
 
     def publicar_envio(self, origem: Path, dados: dict, autor_id: str) -> Video:
-        """Vídeo enviado por um usuário: converte, grava em MIDIA_DIR e publica com ele como autor.
+        """Vídeo enviado por um usuário: converte, guarda os arquivos no banco e publica com ele como autor.
 
         A duração vem do arquivo, não do formulário. Se algo falha, nada fica no disco nem no banco.
         """
@@ -504,11 +532,17 @@ class VideoService:
         provisoria, final = self.midia_dir / f".envio-{video_id}", self.midia_dir / video_id
         try:
             midia.converter(origem, provisoria, altura, duracao)
+            with self._fabrica.begin() as sessao:
+                for arquivo in provisoria.iterdir():
+                    conteudo = arquivo.read_bytes()
+                    sessao.add(ArquivoMidia(video_id=video_id, nome=arquivo.name, tamanho=len(conteudo),
+                                            conteudo=conteudo))
             provisoria.rename(final)
             self._gravar(d, criar=True)
         except BaseException:
             shutil.rmtree(provisoria, ignore_errors=True)
             shutil.rmtree(final, ignore_errors=True)
+            self._apagar_arquivos(video_id)
             raise
         return self.get_video(video_id)
 
@@ -529,6 +563,13 @@ class VideoService:
                 raise VideoNotFoundError(video_id)
             linha.status = "removido"
             self._outbox.registrar(sessao, VIDEO_REMOVIDO, video_id, {"video_id": video_id})
+        self._apagar_arquivos(video_id)
+
+    def _apagar_arquivos(self, video_id: str) -> None:
+        with self._fabrica.begin() as sessao:
+            sessao.execute(delete(ArquivoMidia).where(ArquivoMidia.video_id == video_id))
+        if self.midia_dir is not None and midia._ID_VALIDO.match(video_id):
+            shutil.rmtree(self.midia_dir / video_id, ignore_errors=True)
 
     def exportar(self) -> list[dict]:
         """Os vídeos publicados, com os campos de :data:`CAMPOS_ARQUIVO`."""

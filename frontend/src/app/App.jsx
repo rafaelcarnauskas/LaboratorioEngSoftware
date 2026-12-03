@@ -24,6 +24,7 @@ import '../1-autenticacao/telas/Login.css'
 import { getSession, getToken } from '../1-autenticacao/modelo/session'
 import { lerRedefinicaoDaUrl } from '../1-autenticacao/modelo/redefinicao'
 import {
+  MENSAGEM_ACORDANDO_SERVIDOR,
   MENSAGEM_ERRO_CONEXAO,
   logOut,
   mensagemDeErro,
@@ -77,8 +78,10 @@ function App() {
   const [redefinicao, setRedefinicao] = useState(() => lerRedefinicaoDaUrl(window.location.search))
   // Perfil_Publico de quem está logado, ou `null`.
   const [user, setUser] = useState(savedUser)
-  // 'verificando' (confirmando o token salvo), 'autenticado', 'anonimo' ou
-  // 'falha' (rede/servidor na confirmação; a sessão salva é mantida) (10.6–10.8).
+  // 'verificando' (confirmando o token salvo), 'acordando' (a confirmação
+  // estourou o prazo e está tentando de novo enquanto o Backend acorda),
+  // 'autenticado', 'anonimo' ou 'falha' (rede/servidor na confirmação; a sessão
+  // salva é mantida) (10.6–10.8).
   const [authStatus, setAuthStatus] = useState(() => (getToken() !== null ? 'verificando' : 'anonimo'))
   const [authFailure, setAuthFailure] = useState('')
   // Sem sessão, qual tela de acesso mostrar: 'login', 'signup' (cadastro) ou
@@ -210,11 +213,17 @@ function App() {
   }, [])
 
   // Confirmação da sessão salva por `GET /usuarios/me` (10.6–10.8). O resultado
-  // só é aplicado com o App montado.
+  // só é aplicado com o App montado; desmontado, a espera pelo Backend acordar
+  // para antes da próxima tentativa.
   const montadoRef = useRef(false)
   const confirmarSessao = useCallback(async () => {
     try {
-      const perfil = await restoreSession()
+      const perfil = await restoreSession({
+        aoAcordando: () => {
+          if (montadoRef.current) setAuthStatus('acordando')
+        },
+        aindaValido: () => montadoRef.current,
+      })
       if (!montadoRef.current) return
       if (perfil) {
         setUser(perfil)
@@ -393,11 +402,17 @@ function App() {
 
   // Splash enquanto o tempo mínimo corre ou a sessão salva é confirmada: nem a
   // Tela_Inicio nem a Tela_Login aparecem antes da resposta (10.6). O limite de
-  // 10 s fica com a Comunicacao_Frontend.
-  if (isLoading || authStatus === 'verificando' || (user && catalogo.status !== 'pronto' && redefinicao === null)) {
+  // 10 s por pedido fica com a Comunicacao_Frontend; com o prazo estourado, o
+  // splash avisa que o Backend está acordando enquanto `restoreSession` tenta
+  // de novo (até 60 s).
+  const verificandoSessao = authStatus === 'verificando' || authStatus === 'acordando'
+  if (isLoading || verificandoSessao || (user && catalogo.status !== 'pronto' && redefinicao === null)) {
     return (
       <main className="loading-page" aria-label="Carregando Choosen">
-        <div className="loading-content"><div className="loading-mark" aria-hidden="true"><span className="loading-dot" /><span className="loading-dot loading-dot--active" /></div><h1>Choosen</h1><p>Escolha o que você assiste.</p></div>
+        <div className="loading-content"><div className="loading-mark" aria-hidden="true"><span className="loading-dot" /><span className="loading-dot loading-dot--active" /></div><h1>Choosen</h1><p>Escolha o que você assiste.</p>
+          {/* Região viva sempre presente no splash: só o texto entra ao acordar, para o leitor de tela anunciar. */}
+          <div role="status" data-testid="sessao-acordando">{authStatus === 'acordando' && <p>{MENSAGEM_ACORDANDO_SERVIDOR}</p>}</div>
+        </div>
       </main>
     )
   }

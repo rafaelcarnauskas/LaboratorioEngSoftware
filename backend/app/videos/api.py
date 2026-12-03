@@ -279,7 +279,7 @@ def create_router(
         if not declarado.isdigit():
             raise HTTPException(status_code=411, detail="Envie o vídeo com Content-Length.")
         if int(declarado) > MAX_ENVIO_BYTES:
-            raise HTTPException(status_code=413, detail=f"O vídeo passa de {MAX_ENVIO_BYTES // 1024**3} GB.")
+            raise HTTPException(status_code=413, detail=f"O vídeo passa de {MAX_ENVIO_BYTES // 1024**2} MB.")
         if videos.midia_dir is None:
             raise HTTPException(status_code=503, detail="Envio de vídeo indisponível.")
         formulario = await request.form(max_files=1, max_fields=10)

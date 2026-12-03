@@ -37,6 +37,16 @@ export class ErroConexao extends Error {
   }
 }
 
+// Caso particular de `ErroConexao`: o prazo de `TEMPO_LIMITE_MS` estourou. É o
+// sinal de Backend dormindo (cold start do Render) que a confirmação da sessão
+// usa para tentar de novo; as demais operações o tratam como `ErroConexao`.
+export class ErroTempoEsgotado extends ErroConexao {
+  constructor(message) {
+    super(message)
+    this.name = 'ErroTempoEsgotado'
+  }
+}
+
 // Resposta 5xx (ou resposta de sucesso ilegível) (12.10).
 export class ErroServidor extends Error {
   constructor(message = 'O servidor encontrou um problema.', status = 500) {
@@ -193,7 +203,11 @@ async function requisitar(
   if (corpo !== undefined) headers['Content-Type'] = 'application/json'
 
   const controller = new AbortController()
-  const temporizador = setTimeout(() => controller.abort(), TEMPO_LIMITE_MS)
+  let tempoEsgotado = false
+  const temporizador = setTimeout(() => {
+    tempoEsgotado = true
+    controller.abort()
+  }, TEMPO_LIMITE_MS)
 
   let resposta
   let texto
@@ -208,7 +222,7 @@ async function requisitar(
     texto = resposta.status === 204 ? '' : await resposta.text()
   } catch {
     // Rede fora, CORS bloqueado ou `abort()` pelo tempo limite.
-    throw new ErroConexao()
+    throw tempoEsgotado ? new ErroTempoEsgotado() : new ErroConexao()
   } finally {
     clearTimeout(temporizador)
   }

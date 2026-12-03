@@ -4,6 +4,8 @@ import { getToken } from '../1-autenticacao/modelo/session.js'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 const TEMPO_LIMITE_MS = 8000
+// Catálogo: o backend grátis do Render pode levar ~50 s para acordar; com 8 s a Home e o Finds caíam nos dados de exemplo.
+export const PRAZO_CATALOGO_MS = 30_000
 // Importar/exportar movem arquivos de até 2 MB.
 export const PRAZO_ARQUIVO_MS = 60_000
 
@@ -51,7 +53,7 @@ async function chamar(caminho, { method = 'GET', body, resposta = 'json', prazoM
 }
 
 // O token vai junto para o back preencher `minhaAvaliacao`.
-export const buscarVideos = () => chamar('/videos')
+export const buscarVideos = () => chamar('/videos', { prazoMs: PRAZO_CATALOGO_MS })
 
 // ordenar: 'avaliacao' | undefined; notaMinima: 1..5 | undefined
 export function listarVideos({ ordenar, notaMinima } = {}) {

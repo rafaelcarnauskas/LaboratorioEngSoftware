@@ -147,7 +147,7 @@ O serviço usa `backend/Dockerfile` (Runtime **Docker**, Root Directory `backend
 python -m app.db.migrar && uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
 
-Para os vídeos enviados sobreviverem a deploys e reinícios, monte um disco persistente (ex.: `/var/data`) e defina `CHOOSEN_MIDIA_DIR=/var/data/midia`.
+Os arquivos dos vídeos enviados ficam no banco de vídeos (`arquivo_midia`); a pasta `CHOOSEN_MIDIA_DIR` é só cache, refeita do banco depois de um deploy ou de o servidor dormir. Não precisa de disco persistente.
 
 Configure no Render as URLs dos seis bancos (ou os schemas, como acima). Sem elas, os outros serviços usam arquivos SQLite no disco do Render, que é apagado a cada deploy.
 
@@ -201,7 +201,7 @@ Só para `isSystemAdmin` (os demais recebem 403): `POST/PATCH/DELETE /api/v1/vid
 
 ## Mídia dos vídeos (reprodução)
 
-Os vídeos são publicados pelos próprios usuários (Perfil → Publicar vídeo, `POST /api/v1/videos/enviar`, multipart com `arquivo`, `title`, `caption`, `category`, `communityId`, `nicheId`). A conversão usa o ffmpeg do sistema ou, sem ele (Render grátis), o que vem no pacote `imageio-ffmpeg`: lê a duração do arquivo e grava, fora do git, `backend/midia/<video_id>/360.mp4`, `720.mp4` (se a origem tiver ≥ 720 linhas) e `capa.jpg` (`CHOOSEN_MIDIA_DIR` muda a pasta; no Render, use disco persistente). O autor edita e remove os seus (`PATCH`/`DELETE /videos/{id}`); `GET /videos/meus` lista os dele.
+Os vídeos são publicados pelos próprios usuários (Perfil → Publicar vídeo, `POST /api/v1/videos/enviar`, multipart com `arquivo`, `title`, `caption`, `category`, `communityId`, `nicheId`). A conversão usa o ffmpeg do sistema ou, sem ele (Render grátis), o que vem no pacote `imageio-ffmpeg`: lê a duração do arquivo e guarda no banco `360.mp4`, `720.mp4` (se a origem tiver ≥ 720 linhas) e `capa.jpg`, com cópia em cache em `backend/midia/<video_id>/` (`CHOOSEN_MIDIA_DIR` muda a pasta). Envio de até 300 MB. O autor edita e remove os seus (`PATCH`/`DELETE /videos/{id}`); `GET /videos/meus` lista os dele.
 
 `GET /api/v1/videos/{id}/midia?q=360|720` é pública (só vídeo publicado), aceita `Range` (206/416) e, com `download=1`, vem como anexo. `GET /videos` traz `midias: [{q, url, kbps}]` com as qualidades que existem no disco.
 
