@@ -163,11 +163,12 @@ def _agregados(sessao: Session, ids: list[str], usuario_id: str | None):
 
     Com o banco longe do servidor (Render nos EUA, banco em São Paulo), cada consulta
     é uma ida e volta; as cinco separadas custavam perto de 1 s por lista.
-    Devolve ``(resumo, minhas, curtidas, comentarios, tamanhos)``.
+    Devolve ``(resumo, minhas, curtidas, comentarios, tamanhos, curti)``; ``curti`` é o
+    conjunto de vídeos que ``usuario_id`` curtiu.
     """
-    resumo, minhas, curtidas, comentarios, tamanhos = {}, {}, {}, {}, {}
+    resumo, minhas, curtidas, comentarios, tamanhos, curti = {}, {}, {}, {}, {}, set()
     if not ids:
-        return resumo, minhas, curtidas, comentarios, tamanhos
+        return resumo, minhas, curtidas, comentarios, tamanhos, curti
 
     def linha(video_id, tipo, numero, inteiro, texto):
         return [video_id.label("video_id"), literal(tipo, String).label("tipo"),
@@ -187,6 +188,8 @@ def _agregados(sessao: Session, ids: list[str], usuario_id: str | None):
     if usuario_id is not None:
         partes.append(select(*linha(Avaliacao.video_id, "m", Avaliacao.nota, null(), Avaliacao.comentario))
                       .where(Avaliacao.video_id.in_(ids), Avaliacao.usuario_id == usuario_id))
+        partes.append(select(*linha(Curtida.video_id, "l", null(), null(), null()))
+                      .where(Curtida.video_id.in_(ids), Curtida.usuario_id == usuario_id))
     for video_id, tipo, numero, inteiro, texto in sessao.execute(union_all(*partes)):
         if tipo == "n":
             resumo[video_id] = (numero, inteiro)
@@ -196,9 +199,11 @@ def _agregados(sessao: Session, ids: list[str], usuario_id: str | None):
             curtidas[video_id] = inteiro
         elif tipo == "k":
             comentarios[video_id] = inteiro
+        elif tipo == "l":
+            curti.add(video_id)
         else:
             tamanhos.setdefault(video_id, {})[texto] = inteiro
-    return resumo, minhas, curtidas, comentarios, tamanhos
+    return resumo, minhas, curtidas, comentarios, tamanhos, curti
 
 
 class VideoService:
@@ -309,7 +314,7 @@ class VideoService:
     def _montar(self, sessao: Session, linhas: list[VideoTabela], usuario_id: str | None = None) -> list[Video]:
         autores = self._autores({l.autor_id for l in linhas})
         ids = [l.id for l in linhas]
-        resumo, minhas, curtidas, comentarios, tamanhos = _agregados(sessao, ids, usuario_id)
+        resumo, minhas, curtidas, comentarios, tamanhos, curti = _agregados(sessao, ids, usuario_id)
         agora = agora_utc()
         videos = []
         for l in linhas:
@@ -325,6 +330,7 @@ class VideoService:
                 total_avaliacoes=resumo.get(l.id, (None, 0))[1],
                 minha_avaliacao=minhas.get(l.id, (None, None))[0],
                 meu_comentario=minhas.get(l.id, (None, None))[1],
+                minha_curtida=l.id in curti,
                 midias=tuple(midia.midias(tamanhos.get(l.id, {}), l.id, l.duracao_segundos)),
             ))
         return videos

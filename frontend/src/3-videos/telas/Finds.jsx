@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { findCommunity } from '../../2-comunidades/orquestrador'
 import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../orquestrador'
-import { aplicarAvaliacao } from '../modelo/findsIndex'
+import { aplicarAvaliacao, aplicarInteracao } from '../modelo/findsIndex'
 import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import PlayerVideo from './PlayerVideo'
 import { resolveCategory } from '../../4-busca-listas/orquestrador'
 import Icone from '../../app/Icone'
 import { getSession } from '../../1-autenticacao/modelo/session.js'
-import { comentarVideo, comentariosNaApi, listarComentarios } from '../servico'
+import { comentarVideo, comentariosNaApi, curtirVideo, descurtirVideo, listarComentarios } from '../servico'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import './Finds.css'
 
@@ -62,7 +62,11 @@ function FindPost({
   const [publicando, setPublicando] = useState(false)
   const [emojisAbertos, setEmojisAbertos] = useState(false)
   const [feedback, setFeedback] = useState({ status: '', message: '' })
-  const [isLiked, setIsLiked] = useState(false)
+  // Números do servidor; mudam com a resposta de curtir/comentar.
+  const [contagem, setContagem] = useState(() => ({
+    likes: find.likes ?? 0, comentarios: find.commentCount ?? 0, curti: Boolean(find.minhaCurtida),
+  }))
+  const [curtindo, setCurtindo] = useState(false)
   const commentListRef = useRef(null)
   const commentsToggleRef = useRef(null)
 
@@ -124,18 +128,43 @@ function FindPost({
     if (comentariosNaApi) {
       setPublicando(true)
       try {
-        await comentarVideo(find.id, text)
+        aplicarDoServidor(await comentarVideo(find.id, text))
       } catch (erro) {
         setFeedback({ status: 'erro', message: erro?.message || 'Não foi possível publicar o comentário.' })
         return
       } finally {
         setPublicando(false)
       }
+    } else {
+      setContagem((atual) => ({ ...atual, comentarios: atual.comentarios + 1 }))
     }
 
     setComments((atuais) => [{ id: `novo-${Date.now()}`, author: meuUsername(), text }, ...atuais])
     setCommentText('')
     setFeedback({ status: 'sucesso', message: 'Comentário publicado.' })
+  }
+
+  function aplicarDoServidor(video) {
+    if (!video) return
+    aplicarInteracao(video)
+    setContagem({ likes: video.likes ?? 0, comentarios: video.commentCount ?? 0, curti: Boolean(video.minhaCurtida) })
+  }
+
+  // Curtida otimista: muda na hora e volta atrás se o servidor recusar.
+  async function alternarCurtida() {
+    if (curtindo) return
+    const antes = contagem
+    const curtir = !antes.curti
+    setContagem({ ...antes, curti: curtir, likes: Math.max(0, antes.likes + (curtir ? 1 : -1)) })
+    if (!comentariosNaApi) return
+    setCurtindo(true)
+    try {
+      aplicarDoServidor(await (curtir ? curtirVideo(find.id) : descurtirVideo(find.id)))
+    } catch {
+      setContagem(antes)
+    } finally {
+      setCurtindo(false)
+    }
   }
 
   function inserirEmoji(emoji) {
@@ -158,8 +187,9 @@ function FindPost({
   }
 
   const hasError = feedback.status === 'erro'
-  const commentCount = find.commentCount + comments.length
-  const likeCount = find.likes + (isLiked ? 1 : 0)
+  const commentCount = contagem.comentarios
+  const likeCount = contagem.likes
+  const isLiked = contagem.curti
 
   return (
     <article
@@ -259,7 +289,7 @@ function FindPost({
         <button
           className={`finds-action finds-like-action${isLiked ? ' finds-like-action--liked' : ''}`}
           type="button"
-          onClick={() => setIsLiked((liked) => !liked)}
+          onClick={alternarCurtida}
           aria-label={isLiked ? 'Remover curtida' : 'Curtir'}
           aria-pressed={isLiked}
           data-testid="acao-curtir"
