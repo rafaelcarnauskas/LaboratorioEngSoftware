@@ -142,7 +142,10 @@ def montar_plataforma(config) -> Plataforma:
         COBRANCA: modelo_cobranca.MensagemEnviada,
     }
     for servico_id, modelo in modelos_outbox.items():
-        outbox = Outbox(servico_id, fabricas[servico_id], modelo, barramento)
+        # Só os Vídeos entregam em segundo plano (curtir/comentar não esperam a busca
+        # se atualizar); os outros continuam síncronos porque quem chama logo lê o efeito.
+        segundo_plano = servico_id == VIDEOS and config.env == "production"
+        outbox = Outbox(servico_id, fabricas[servico_id], modelo, barramento, em_segundo_plano=segundo_plano)
         outbox.ligar()
         p.outboxes[servico_id] = outbox
         p.clientes[servico_id] = ClienteDadosCompartilhados(servico_id, transporte)
