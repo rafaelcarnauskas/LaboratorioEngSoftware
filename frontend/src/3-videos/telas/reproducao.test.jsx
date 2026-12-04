@@ -48,10 +48,12 @@ describe('regras puras', () => {
   it('qualidade: manual vence, depois medição, downlink só como pista; 2,5 Mbps é o limiar', () => {
     expect(escolherQualidade({ manual: '360', medidoMbps: 50 })).toBe(360)
     expect(escolherQualidade({ manual: '720', medidoMbps: 0.1 })).toBe(720)
-    expect(escolherQualidade({ medidoMbps: 2.5 })).toBe(720)
-    expect(escolherQualidade({ medidoMbps: 2.4, downlinkMbps: 10 })).toBe(360)
+    expect(escolherQualidade({ medidoMbps: 1.5 })).toBe(720)
+    expect(escolherQualidade({ medidoMbps: 1.4, downlinkMbps: 10 })).toBe(360)
     expect(escolherQualidade({ downlinkMbps: 10 })).toBe(720)
-    expect(escolherQualidade({})).toBe(360)
+    expect(escolherQualidade({ downlinkMbps: 0.5 })).toBe(360)
+    // Sem medição nem pista: a melhor disponível.
+    expect(escolherQualidade({})).toBe(720)
     expect(escolherQualidade({ medidoMbps: 10, disponiveis: [360] })).toBe(360)
     expect(escolherQualidade({ manual: '720', disponiveis: [360] })).toBe(360)
   })
@@ -158,13 +160,13 @@ describe('PlayerVideo', () => {
     const video = screen.getByTestId('player')
     const estado = controlarVideo(video)
     Object.defineProperty(video, 'currentSrc', { configurable: true, get: () => video.getAttribute('src') })
-    await waitFor(() => expect(video.getAttribute('src')).toBe('http://api/v1/360'))
+    await waitFor(() => expect(video.getAttribute('src')).toBe('http://api/v1/720'))
     fireEvent.loadedMetadata(video)
     video.play()
     estado.currentTime = 80
     fireEvent.timeUpdate(video)
 
-    fireEvent.change(screen.getByLabelText('Qualidade'), { target: { value: '720' } })
+    fireEvent.change(screen.getByLabelText('Qualidade'), { target: { value: '360' } })
     estado.currentTime = 0 // o navegador recarrega o arquivo
     estado.paused = true
     fireEvent.loadedMetadata(video)

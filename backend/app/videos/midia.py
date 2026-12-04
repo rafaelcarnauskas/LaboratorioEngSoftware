@@ -50,7 +50,10 @@ def _exe() -> str:
 
 
 def sondar(origem: Path) -> tuple[int, int]:
-    """(duração em segundos, altura) do vídeo; MidiaInvalidaError se não houver faixa de vídeo."""
+    """(duração em segundos, lado menor) do vídeo; MidiaInvalidaError se não houver faixa de vídeo.
+
+    O lado menor é o que dá nome à qualidade: um vídeo de celular em pé (1080x1920) é "1080p",
+    e o 720p dele tem 720x1280. Medir a altura fazia o "720p" em pé sair com 405x720."""
     saida = subprocess.run([_exe(), "-hide_banner", "-i", str(origem)],
                            capture_output=True, text=True, timeout=60).stderr
     duracao = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", saida)
@@ -61,18 +64,27 @@ def sondar(origem: Path) -> tuple[int, int]:
     segundos = round(int(h) * 3600 + int(m) * 60 + float(seg))
     if segundos < 1:
         raise MidiaInvalidaError("O vídeo precisa ter pelo menos 1 segundo.")
-    return segundos, int(video.group(2))
+    return segundos, min(int(video.group(1)), int(video.group(2)))
 
 
-def converter(origem: Path, destino: Path, altura: int, duracao: int) -> None:
-    """Gera em ``destino`` o 360p (sempre), o 720p (se a origem tiver ao menos 720 linhas) e a capa."""
+def _lado_menor(q: int) -> str:
+    """Filtro que leva o lado menor a ``q`` e mantém a proporção (em pé ou deitado).
+
+    O ffmpeg já gira o vídeo de celular antes do filtro, então ``iw``/``ih`` são os de exibição."""
+    return f"scale='if(gt(iw,ih),-2,{q})':'if(gt(iw,ih),{q},-2)'"
+
+
+def converter(origem: Path, destino: Path, lado_menor: int, duracao: int) -> None:
+    """Gera em ``destino`` o 360p (sempre), o 720p (se a origem tiver ao menos 720 no lado menor) e a capa."""
     destino.mkdir(parents=True, exist_ok=True)
     for q in QUALIDADES:
-        if q != QUALIDADES[0] and altura < q:
+        if q != QUALIDADES[0] and lado_menor < q:
             continue
-        _ffmpeg(["-i", str(origem), "-vf", f"scale=-2:{q}", "-c:v", "libx264", "-preset", "veryfast",
-                 "-crf", "26", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(destino / f"{q}.mp4")])
-    _ffmpeg(["-ss", str(min(1, duracao / 2)), "-i", str(origem), "-frames:v", "1", "-vf", "scale=-2:480",
+        # -threads 2: no plano grátis do Render (512 MB) o x264 com todas as threads pode estourar a memória.
+        _ffmpeg(["-i", str(origem), "-vf", _lado_menor(q), "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "23", "-threads", "2", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+                 str(destino / f"{q}.mp4")])
+    _ffmpeg(["-ss", str(min(1, duracao / 2)), "-i", str(origem), "-frames:v", "1", "-vf", _lado_menor(480),
              str(destino / "capa.jpg")])
 
 

@@ -1,19 +1,22 @@
 // Regras puras do player (F5): qualidade pela banda, fonte do vídeo, tempo reproduzido e retomada.
 
 export const QUALIDADES = [360, 720]
-export const LIMIAR_720_MBPS = 2.5
+// Abaixo disto (medido ou pista do navegador) o Auto cai para 360p. A medição inclui a
+// latência até o servidor (EUA), então sai mais baixa que a banda real: o limiar é folgado.
+export const LIMIAR_720_MBPS = 1.5
 // Delta de `timeupdate` acima disto é pulo (seek), não reprodução.
 export const MAX_DELTA_S = 1.5
 export const CHAVE_QUALIDADE = 'choosen.qualidade' // 'auto' | '360' | '720'
 
 // manual vence; senão a medição; o `downlink` do navegador só serve de pista quando não há medição.
+// Sem nenhuma das duas, a melhor qualidade disponível (720p).
 export function escolherQualidade({ manual = 'auto', downlinkMbps = null, medidoMbps = null, disponiveis = QUALIDADES } = {}) {
   const lista = [...disponiveis].sort((a, b) => a - b)
   if (lista.length === 0) return null
   const pedida = Number(manual)
   if (lista.includes(pedida)) return pedida
   const banda = Number.isFinite(medidoMbps) ? medidoMbps : Number.isFinite(downlinkMbps) ? downlinkMbps : null
-  const alvo = banda !== null && banda >= LIMIAR_720_MBPS ? 720 : 360
+  const alvo = banda !== null && banda < LIMIAR_720_MBPS ? 360 : 720
   return [...lista].reverse().find((q) => q <= alvo) ?? lista[0]
 }
 
