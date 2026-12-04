@@ -106,15 +106,17 @@ describe('exibição do histórico', () => {
 })
 
 describe('histórico recente da Home', () => {
-  // Histórico recente mostra os quatro mais recentes**
+  // Histórico recente mostra os quatro finds mais recentes, sem repetir find**
 
-  it('mostra min(tamanho, 4) itens e nenhum item de fora é mais recente', () => {
+  it('mostra min(finds distintos, 4) itens, sem repetir find, e nenhum find de fora é mais recente', () => {
     fc.assert(
       fc.property(eventsArbitrary, (events) => {
         const recent = recentlyWatched(events, 4)
+        const distinct = new Set(events.map((event) => event.findId))
 
-        expect(recent.length).toBe(Math.min(events.length, 4))
+        expect(recent.length).toBe(Math.min(distinct.size, 4))
         expect(isDescending(recent)).toBe(true)
+        expect(new Set(recent.map((event) => event.findId)).size).toBe(recent.length)
 
         const remaining = sortedKey(events)
         for (const key of sortedKey(recent)) {
@@ -123,14 +125,31 @@ describe('histórico recente da Home', () => {
           remaining.splice(at, 1)
         }
 
-        if (recent.length > 0 && remaining.length > 0) {
+        // Cada item é a entrada mais recente do seu find.
+        for (const item of recent) {
+          const own = events.filter((event) => event.findId === item.findId)
+          expect(item.watchedAt).toBe(Math.max(...own.map((event) => event.watchedAt)))
+        }
+
+        // Nenhum find que ficou de fora foi visto depois do item mais antigo mostrado.
+        const shown = new Set(recent.map((event) => event.findId))
+        const outside = events.filter((event) => !shown.has(event.findId))
+        if (recent.length > 0 && outside.length > 0) {
           const oldestShown = recent[recent.length - 1].watchedAt
-          const outsideTimes = remaining.map((key) => Number(key.split('@')[1].split(':')[0]))
-          expect(Math.max(...outsideTimes)).toBeLessThanOrEqual(oldestShown)
+          expect(Math.max(...outside.map((event) => event.watchedAt))).toBeLessThanOrEqual(oldestShown)
         }
       }),
       { numRuns: RUNS },
     )
+  })
+
+  it('não repete o find visto em dois dias', () => {
+    const events = [
+      { findId: finds[0].id, watchedAt: NOW - 86_400_000, seconds: 600 },
+      { findId: finds[1].id, watchedAt: NOW - 3_600_000, seconds: 30 },
+      { findId: finds[0].id, watchedAt: NOW, seconds: 60 },
+    ]
+    expect(recentlyWatched(events, 4)).toEqual([events[2], events[1]])
   })
 
   // **Item do histórico recente roteia para a comunidade e o find certos**

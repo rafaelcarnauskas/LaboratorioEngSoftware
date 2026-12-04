@@ -76,9 +76,15 @@ export function dailyAverage(week) {
   return Math.round(week.reduce((total, day) => total + day.minutes, 0) / 7)
 }
 
-// Selo_Bem_Estar: dias estritamente abaixo do Limite_Diario (Requisito 8.14).
+// Selo_Bem_Estar: dias com uso (> 0 min) e estritamente abaixo do Limite_Diario
+// (Requisito 8.14). Dia sem uso não conta, senão quem nunca usou ganharia o selo.
 export function wellnessDays(week, dailyLimit) {
-  return week.filter((day) => day.minutes < dailyLimit).length
+  return week.filter((day) => day.minutes > 0 && day.minutes < dailyLimit).length
+}
+
+// Identidade de uma entrada do histórico: o mesmo find tem uma entrada por dia local.
+export function eventKey(event) {
+  return `${event.findId}@${toDayKey(event.watchedAt)}`
 }
 
 // `rawPercentage` fica separado de `clampedPercentage` porque a UI exibe o número
@@ -120,7 +126,16 @@ export function groupHistory(events, now) {
   return groups
 }
 
-// Histórico recente da Home: os mais recentes primeiro (Requisito 7.1).
+// Histórico recente da Home: os mais recentes primeiro (Requisito 7.1), um item
+// por find (a entrada mais recente), mesmo que ele tenha entradas em vários dias.
 export function recentlyWatched(events, limit = 4) {
-  return [...events].sort((a, b) => b.watchedAt - a.watchedAt).slice(0, limit)
+  const seen = new Set()
+  return [...events]
+    .sort((a, b) => b.watchedAt - a.watchedAt)
+    .filter((event) => {
+      if (seen.has(event.findId)) return false
+      seen.add(event.findId)
+      return true
+    })
+    .slice(0, limit)
 }

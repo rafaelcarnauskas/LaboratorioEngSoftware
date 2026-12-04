@@ -108,6 +108,14 @@ def listar_recentes(limite: int = Query(default=4, ge=1, le=servico.MAX_VISUALIZ
     return [_saida(v) for v in servico.recentes(repo, usuario, limite)]
 
 
+@router.get("/historico/visualizacoes", response_model=list[VisualizacaoSaida])
+def listar_visualizacoes(
+        limite: int = Query(default=servico.MAX_VISUALIZACOES, ge=1, le=servico.MAX_VISUALIZACOES),
+        usuario=Depends(usuario_atual), repo=Depends(get_repositorio)):
+    # Uma entrada por vídeo e dia (o mesmo vídeo pode repetir): é o que o front guarda.
+    return [_saida(v) for v in servico.visualizacoes(repo, usuario, limite)]
+
+
 @router.delete("/historico", status_code=204)
 def limpar(usuario=Depends(usuario_atual), repo=Depends(get_repositorio)):
     servico.limpar_historico(repo, usuario)

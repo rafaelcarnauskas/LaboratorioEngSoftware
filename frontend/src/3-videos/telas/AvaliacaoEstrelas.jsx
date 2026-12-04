@@ -8,9 +8,36 @@ function formatarMedia(media) {
   return media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
+const doServidor = (video) => ({
+  media: video?.mediaAvaliacao ?? null,
+  total: video?.totalAvaliacoes ?? 0,
+  minha: video?.minhaAvaliacao ?? null,
+  comentario: video?.meuComentario ?? null,
+})
+
+// Soma e total das notas dos outros (sem a minha); null quando não dá para saber.
+function semMinha({ media, total, minha }) {
+  if (total > 0 && media === null) return null
+  if (minha === null) return { soma: (media ?? 0) * total, total }
+  if (total < 1) return null
+  return { soma: media * total - minha, total: total - 1 }
+}
+
+// Previsão local da nota escolhida (null = remover). Sem como recalcular a média,
+// mantém média e total até a resposta.
+function prever(atual, nota) {
+  const outros = semMinha(atual)
+  if (!outros) return { ...atual, minha: nota }
+  const total = outros.total + (nota === null ? 0 : 1)
+  const soma = outros.soma + (nota ?? 0)
+  return { ...atual, minha: nota, total, media: total > 0 ? soma / total : null }
+}
+
 // Nota 1–5 do vídeo (radiogroup: setas mudam, Enter/Espaço confirmam). Fica compacta
 // sobre o vídeo: conversa sobre o vídeo é no painel de comentários. Um comentário de
 // avaliação já salvo é mantido quando a nota muda.
+// Otimista: a escolha aparece na hora e o servidor confirma depois. Um envio por vez;
+// clique durante o envio fica na fila e a última escolha vence.
 export default function AvaliacaoEstrelas({
   videoId, media = null, total = 0, minha = null, comentario = null, titulo = '', urlCompartilhar = '',
   onAvaliado = () => {},
@@ -20,31 +47,48 @@ export default function AvaliacaoEstrelas({
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const botoesRef = useRef([])
+  // Último estado confirmado pelo servidor (para onde volta em caso de erro).
+  const confirmadoRef = useRef({ media, total, minha, comentario })
+  const enviandoRef = useRef(false)
+  // Escolha feita durante um envio: sai assim que ele termina.
+  const filaRef = useRef(null)
 
-  async function enviar(acao) {
+  async function processar(acao) {
+    enviandoRef.current = true
     setEnviando(true)
-    setErro('')
-    try {
-      const video = await acao()
-      setEstado({
-        media: video?.mediaAvaliacao ?? null,
-        total: video?.totalAvaliacoes ?? 0,
-        minha: video?.minhaAvaliacao ?? null,
-        comentario: video?.meuComentario ?? null,
-      })
-      if (video) onAvaliado(video)
-    } catch {
-      setErro('Não foi possível salvar sua avaliação.')
-    } finally {
-      setEnviando(false)
+    let falhou = false
+    for (let atual = acao; atual; atual = filaRef.current) {
+      filaRef.current = null
+      try {
+        const video = await atual()
+        confirmadoRef.current = doServidor(video)
+        if (video) onAvaliado(video)
+        falhou = false
+      } catch {
+        falhou = true
+      }
     }
+    enviandoRef.current = false
+    setEnviando(false)
+    // Só a resposta da última escolha chega à tela.
+    setEstado(confirmadoRef.current)
+    if (falhou) setErro('Não foi possível salvar sua avaliação.')
+  }
+
+  function escolher(nota, acao) {
+    setErro('')
+    setEstado((atual) => prever(atual, nota))
+    if (enviandoRef.current) filaRef.current = acao
+    else processar(acao)
   }
 
   const avaliar = (nota) => {
     setFoco(nota)
     // Trocar a nota mantém o comentário já salvo (o PUT substitui a avaliação inteira).
-    if (!enviando) enviar(() => avaliarVideo(videoId, nota, estado.comentario))
+    escolher(nota, () => avaliarVideo(videoId, nota, confirmadoRef.current.comentario))
   }
+
+  const remover = () => escolher(null, () => removerAvaliacao(videoId))
 
   function handleKeyDown(event, nota) {
     const passo = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
@@ -89,8 +133,7 @@ export default function AvaliacaoEstrelas({
         <button
           className="finds-rating-clear"
           type="button"
-          onClick={() => enviar(() => removerAvaliacao(videoId))}
-          disabled={enviando}
+          onClick={remover}
         >
           Remover avaliação
         </button>

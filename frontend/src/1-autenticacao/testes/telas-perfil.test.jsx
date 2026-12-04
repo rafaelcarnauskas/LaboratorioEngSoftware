@@ -170,6 +170,44 @@ describe('Profile', () => {
     expect(screen.queryByText('Ana Souza')).toBeNull()
     expect(screen.queryByTestId('perfil-carregando')).toBeNull()
   })
+
+  it('administrador só de comunidade não vê Administrar comunidades (o back exige administrador do sistema)', async () => {
+    fetchMock.mockImplementation(async () => respostaJson(200, { ...PERFIL, isCommunityAdmin: true, isSystemAdmin: false }))
+    render(<ProfileComRotas />)
+
+    expect(await screen.findByText('@ana.souza')).toBeTruthy()
+    expect(botaoAdminComunidades()).toBeNull()
+    expect(botaoAdminSistema()).toBeNull()
+  })
+
+  it.each([
+    ['/profile/admin', 'Administrar comunidades', 'Você não tem permissão para administrar comunidades.'],
+    ['/profile/system-admin', 'Administrador do sistema', 'Você não tem permissão para acessar a administração do sistema.'],
+  ])('URL direta %s sem ser administrador do sistema carrega o perfil e mostra o aviso', async (path, titulo, aviso) => {
+    fetchMock.mockImplementation(async () => respostaJson(200, { ...PERFIL, isCommunityAdmin: true, isSystemAdmin: false }))
+    render(<Profile path={path} onNavigate={vi.fn()} />)
+
+    expect(screen.getByTestId('perfil-carregando')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toBe(aviso)
+    expect(screen.getByRole('heading', { name: titulo })).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(chamada(0).url).toBe(`${API}/usuarios/me`)
+  })
+
+  it('path desconhecido ou removido sob /profile mostra a visão geral, sem os itens de fachada', async () => {
+    fetchMock.mockImplementation(async () => respostaJson(200, PERFIL))
+    render(<ProfileComRotas inicial="/profile/plan" />)
+
+    expect(await screen.findByText('@ana.souza')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Configurações do perfil' })).toBeTruthy()
+    expect(screen.queryByText(/pronta para receber/)).toBeNull()
+    for (const removido of [/Meu plano/, /Configurações do grupo/, /Notificações/, /Alertas no WhatsApp/]) {
+      expect(screen.queryByRole('button', { name: removido })).toBeNull()
+    }
+    const plano = screen.getByRole('region', { name: 'PLANO' })
+    expect([...plano.querySelectorAll('button')].map((botao) => botao.textContent)).toEqual(['Faturas'])
+    expect(screen.queryByRole('region', { name: 'PREFERÊNCIAS' })).toBeNull()
+  })
 })
 
 // ---------------------------------------------------------------------------

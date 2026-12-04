@@ -18,7 +18,7 @@ import { communities } from '../2-comunidades/modelo/communities'
 import { countByCommunity } from '../3-videos/modelo/findsIndex'
 import { formatTime, recentlyWatched } from '../5-historico/modelo/usage'
 import { installLocalStorageStub } from './helpers/localStorageStub'
-import { mockarFetchPerfil, semearSessao } from './helpers/sessaoValida'
+import { mockarFetchPerfil, perfilPadrao, semearSessao } from './helpers/sessaoValida'
 
 const RUNS = 25
 const PROPERTY_TIMEOUT_MS = 120_000
@@ -26,8 +26,10 @@ const PROPERTY_TIMEOUT_MS = 120_000
 // Hora local em 24h
 const clockPattern = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 
-const historyKey = 'choosen.history.v1'
-const communitiesKey = 'choosen.communities.v1'
+// Histórico também fica na chave do usuário logado.
+const historyKey = `choosen.history.v1.${perfilPadrao.id}`
+// Adesões ficam na chave do usuário logado (perfilPadrao).
+const communitiesKey = `choosen.communities.v1.${perfilPadrao.id}`
 
 let stub = null
 let restoreStorage = null

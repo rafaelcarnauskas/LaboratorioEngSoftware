@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadProfile, mensagemDeErro } from '../orquestrador'
-import MyPlan from './MyPlan'
-import GroupSettings from '../../5-historico/telas/GroupSettings'
 import EditProfile, { ProfileAvatar } from './EditProfile'
 import ChangePassword from './ChangePassword'
-import Notifications from '../../5-historico/telas/Notifications'
-import WhatsappAlerts from '../../5-historico/telas/WhatsappAlerts'
 import ManageCommunities from '../../2-comunidades/telas/ManageCommunities'
 import SystemAdmin from '../../2-comunidades/telas/SystemAdmin'
 import MyTimeView from '../../5-historico/telas/MyTime'
@@ -19,23 +15,19 @@ import CaixaDeSaida from '../../6-cobranca/telas/CaixaDeSaida'
 import Icone from '../../app/Icone'
 
 const profileRoutes = {
-  '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.' },
+  '/profile': { title: 'Configurações do perfil', description: 'Gerencie suas informações pessoais, suas faturas e o seu uso do Choosen.' },
   '/profile/admin': { title: 'Administrar comunidades' },
   '/profile/edit': { title: 'Editar perfil' },
   '/profile/password': { title: 'Alterar senha' },
-  '/profile/plan': { title: 'Meu plano' },
   '/profile/faturas': { title: 'Faturas' },
   '/profile/downloads': { title: 'Meus downloads' },
   '/profile/painel': { title: 'Meu painel' },
   '/profile/caixa-de-saida': { title: 'Caixa de saída' },
-  '/profile/group-settings': { title: 'Configurações do grupo' },
-  '/profile/notifications': { title: 'Notificações' },
-  '/profile/whatsapp-alerts': { title: 'Alertas no WhatsApp' },
   '/profile/system-admin': { title: 'Administrador do sistema' },
   '/profile/ratings': { title: 'Minhas avaliações' },
   '/profile/videos': { title: 'Administrar vídeos' },
   '/profile/publicar': { title: 'Publicar vídeo' },
-  '/profile/sign-out': { title: 'Sair' },
+  '/profile/my-time': { title: 'Meu tempo' },
 }
 
 const MENSAGEM_PERFIL_NAO_CARREGADO = 'Não foi possível carregar o perfil.'
@@ -61,6 +53,8 @@ function normalizarPerfil(perfil) {
 // por isso não é desestruturado.
 function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime, onCatalogoMudou }) {
   const route = profileRoutes[path] ?? profileRoutes['/profile']
+  // Path desconhecido sob /profile mostra a visão geral.
+  const visaoGeral = path === '/profile' || !Object.hasOwn(profileRoutes, path)
   // Perfil_Publico vindo de `GET /usuarios/me`, sem dados fixos (6.3).
   // status: 'carregando' | 'erro' | 'pronto'.
   const [carga, setCarga] = useState({ status: 'carregando', perfil: null, erro: '' })
@@ -73,8 +67,9 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
   // precisa dos dados). Cada passagem de `deveCarregar` para `true` é uma nova
   // abertura: o estado é ajustado durante o render (padrão do React para
   // derivar estado de props) e o efeito dispara a requisição.
-  const deveCarregar = path === '/profile'
-    || ((path === '/profile/edit' || path === '/profile/videos' || path === '/profile/caixa-de-saida') && carga.perfil === null)
+  const deveCarregar = visaoGeral
+    || (['/profile/edit', '/profile/videos', '/profile/caixa-de-saida', '/profile/admin', '/profile/system-admin'].includes(path)
+      && carga.perfil === null)
   const [carregavaAntes, setCarregavaAntes] = useState(false)
   const [abertura, setAbertura] = useState(0)
   if (deveCarregar !== carregavaAntes) {
@@ -183,14 +178,6 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
     return <MeusDownloads onBack={() => onNavigate('/profile')} />
   }
 
-  if (path === '/profile/plan') {
-    return <MyPlan onBack={() => onNavigate('/profile')} />
-  }
-
-  if (path === '/profile/group-settings') {
-    return <GroupSettings onBack={() => onNavigate('/profile')} />
-  }
-
   if (path === '/profile/edit') {
     if (carga.perfil === null) {
       return (
@@ -218,12 +205,19 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
     return <ChangePassword onBack={() => onNavigate('/profile')} />
   }
 
-  if (path === '/profile/notifications') {
-    return <Notifications onBack={() => onNavigate('/profile')} />
-  }
-
-  if (path === '/profile/whatsapp-alerts') {
-    return <WhatsappAlerts onBack={() => onNavigate('/profile')} />
+  if ((path === '/profile/admin' || path === '/profile/system-admin') && carga.perfil?.isSystemAdmin !== true) {
+    // URL direta: o back só aceita administrador do sistema (403 para os demais).
+    const mensagem = path === '/profile/admin'
+      ? 'Você não tem permissão para administrar comunidades.'
+      : 'Você não tem permissão para acessar a administração do sistema.'
+    return (
+      <div className="profile-subpage" aria-busy={carga.status === 'carregando'}>
+        <button className="profile-back-button" type="button" onClick={() => onNavigate('/profile')}>← Voltar ao perfil</button>
+        <p className="profile-eyebrow">ADMINISTRAÇÃO</p>
+        <h1>{route.title}</h1>
+        {carga.perfil ? <p role="alert">{mensagem}</p> : <ProfileLoadState carga={carga} />}
+      </div>
+    )
   }
 
   if (path === '/profile/admin') {
@@ -248,10 +242,6 @@ function Profile({ path = '/profile', onNavigate, onSignOut, events = [], myTime
         }}
       />
     )
-  }
-
-  if (path !== '/profile') {
-    return <ProfilePlaceholder title={route.title} onBack={() => onNavigate('/profile')} />
   }
 
   return <ProfileOverview carga={carga} onNavigate={onNavigate} onSignOut={onSignOut} />
@@ -292,11 +282,8 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
   }, [])
 
   async function handleSignOut() {
-    if (!onSignOut) {
-      onNavigate('/profile/sign-out')
-      return
-    }
-    if (saindoRef.current) return
+    // Sem `onSignOut` (tela usada fora do App) não há logout a fazer.
+    if (!onSignOut || saindoRef.current) return
     saindoRef.current = true
     setSaindo(true)
     try {
@@ -313,7 +300,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
       <div className="profile-heading">
         <p className="profile-eyebrow">PERFIL</p>
         <h1>Configurações do perfil</h1>
-        <p>Gerencie suas informações pessoais, seu plano de assinatura e as preferências do seu espaço.</p>
+        <p>Gerencie suas informações pessoais, suas faturas e o seu uso do Choosen.</p>
       </div>
 
       <div className="profile-layout">
@@ -335,20 +322,13 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
                   </div>
                 </div>
                 <ProfileLink className="admin-button" icon="publicar" label="Publicar vídeo" onClick={() => onNavigate('/profile/publicar')} />
-                {(profile.isCommunityAdmin || profile.isSystemAdmin) && (
+                {/* O back só aceita administrador do sistema nessas telas. */}
+                {profile.isSystemAdmin && (
                   <div className="profile-shortcuts">
-                    {profile.isCommunityAdmin && (
-                      <ProfileLink className="admin-button profile-system-admin-button" icon="comunidades" label="Administrar comunidades" onClick={() => onNavigate('/profile/admin')} />
-                    )}
-                    {profile.isSystemAdmin && (
-                      <ProfileLink className="admin-button profile-system-admin-button" icon="escudo" label="Administração do sistema" onClick={() => onNavigate('/profile/system-admin')} />
-                    )}
-                    {profile.isSystemAdmin && (
-                      <ProfileLink className="admin-button profile-system-admin-button" icon="filme" label="Administrar vídeos" onClick={() => onNavigate('/profile/videos')} />
-                    )}
-                    {profile.isSystemAdmin && (
-                      <ProfileLink className="admin-button profile-system-admin-button" icon="envelope" label="Caixa de saída" onClick={() => onNavigate('/profile/caixa-de-saida')} />
-                    )}
+                    <ProfileLink className="admin-button profile-system-admin-button" icon="comunidades" label="Administrar comunidades" onClick={() => onNavigate('/profile/admin')} />
+                    <ProfileLink className="admin-button profile-system-admin-button" icon="escudo" label="Administração do sistema" onClick={() => onNavigate('/profile/system-admin')} />
+                    <ProfileLink className="admin-button profile-system-admin-button" icon="filme" label="Administrar vídeos" onClick={() => onNavigate('/profile/videos')} />
+                    <ProfileLink className="admin-button profile-system-admin-button" icon="envelope" label="Caixa de saída" onClick={() => onNavigate('/profile/caixa-de-saida')} />
                   </div>
                 )}
               </>
@@ -376,14 +356,7 @@ function ProfileOverview({ carga, onNavigate, onSignOut }) {
           </ProfileSection>
 
           <ProfileSection id="profile-plan" title="PLANO">
-            <ProfileAction icon="plano" label="Meu plano" onClick={() => onNavigate('/profile/plan')} />
             <ProfileAction icon="fatura" label="Faturas" onClick={() => onNavigate('/profile/faturas')} />
-            <ProfileAction icon="grupo" label="Configurações do grupo" emBreve />
-          </ProfileSection>
-
-          <ProfileSection id="profile-preferences" title="PREFERÊNCIAS">
-            <ProfileAction icon="sino" label="Notificações" emBreve />
-            <ProfileAction icon="mensagem" label="Alertas no WhatsApp" emBreve />
           </ProfileSection>
         </div>
       </div>
@@ -400,17 +373,6 @@ function ProfileLink({ className, icon, label, onClick }) {
   )
 }
 
-function ProfilePlaceholder({ title, onBack }) {
-  return (
-    <div className="profile-subpage">
-      <button className="profile-back-button" type="button" onClick={onBack}>← Voltar ao perfil</button>
-      <p className="profile-eyebrow">PERFIL</p>
-      <h1>{title}</h1>
-      <p>Esta página está pronta para receber a sua própria implementação.</p>
-    </div>
-  )
-}
-
 // O `id` do `aria-labelledby` é recebido por prop: títulos traduzidos têm
 // acentos e não geram identificadores estáveis quando derivados do texto.
 function ProfileSection({ id, title, children }) {
@@ -423,22 +385,18 @@ function ProfileSection({ id, title, children }) {
   )
 }
 
-// `emBreve`: recurso ainda sem servidor; aparece no menu, mas não abre.
-function ProfileAction({ className = '', icon, label, onClick, busy = false, emBreve = false }) {
+function ProfileAction({ className = '', icon, label, onClick, busy = false }) {
   return (
     <button
-      className={`profile-action${emBreve ? ' profile-action--em-breve' : ''} ${className}`.trim()}
+      className={`profile-action ${className}`.trim()}
       type="button"
       onClick={onClick}
-      disabled={busy || emBreve}
+      disabled={busy}
       aria-busy={busy}
-      aria-label={emBreve ? `${label} (em breve)` : undefined}
     >
       <span className="profile-action-icon" aria-hidden="true"><Icone nome={icon} tamanho={17} /></span>
       <span>{label}</span>
-      {emBreve
-        ? <span className="profile-action-badge" aria-hidden="true">Em breve</span>
-        : <span className="profile-action-arrow" aria-hidden="true"><Icone nome="seta" tamanho={16} /></span>}
+      <span className="profile-action-arrow" aria-hidden="true"><Icone nome="seta" tamanho={16} /></span>
     </button>
   )
 }

@@ -25,6 +25,9 @@ import { installLocalStorageStub } from './helpers/localStorageStub'
 
 const RUNS = 100
 
+// Listas, comunidades, tempo e nichos ficam na chave do usuário logado.
+const USUARIO = 'u1'
+
 let stub = null
 let restoreStorage = null
 
@@ -100,6 +103,9 @@ function json(value) {
   return JSON.stringify(value)
 }
 
+// O histórico é por usuário: a tabela monta o hook do usuário de id 1.
+const useHistoryDoUsuario1 = () => useHistory(1)
+
 const tooManyEvents = Array.from({ length: 101 }, (_, index) => ({
   findId: `find-${index}`,
   watchedAt: index + 1,
@@ -109,7 +115,8 @@ const tooManyEvents = Array.from({ length: 101 }, (_, index) => ({
 const hookSpecs = [
   {
     label: 'useLists',
-    key: 'choosen.lists.v1',
+    key: `choosen.lists.v1.${USUARIO}`,
+    usuarioId: USUARIO,
     hook: useLists,
     select: (state) => state.lists,
     // Grava um estado válido inteiro pela API do hook.
@@ -139,7 +146,8 @@ const hookSpecs = [
   },
   {
     label: 'useCommunities',
-    key: 'choosen.communities.v1',
+    key: `choosen.communities.v1.${USUARIO}`,
+    usuarioId: USUARIO,
     hook: useCommunities,
     select: (state) => state.memberships,
     write: (result, ids) => {
@@ -165,8 +173,9 @@ const hookSpecs = [
   },
   {
     label: 'useHistory',
-    key: 'choosen.history.v1',
-    hook: useHistory,
+    // Uma chave por usuário: o hook recebe o id do usuário logado.
+    key: 'choosen.history.v1.1',
+    hook: useHistoryDoUsuario1,
     select: (state) => state.events,
     write: (result, events) => {
       // Do mais antigo para o mais recente: mergeEvent reordena por watchedAt.
@@ -192,7 +201,8 @@ const hookSpecs = [
   },
   {
     label: 'useMyTime',
-    key: 'choosen.mytime.v1',
+    key: `choosen.mytime.v1.${USUARIO}`,
+    usuarioId: USUARIO,
     hook: useMyTime,
     select: (state) => state.settings,
     write: (result, settings) => act(() => result.current.updateSettings(settings)),
@@ -220,7 +230,8 @@ const hookSpecs = [
   },
   {
     label: 'useCommunityNiches',
-    key: 'choosen.communityNiches.v1',
+    key: `choosen.communityNiches.v1.${USUARIO}`,
+    usuarioId: USUARIO,
     hook: useCommunityNiches,
     select: (state) => state.nichesByCommunity,
     write: (result, map) => {
@@ -262,7 +273,7 @@ const hookSpecs = [
 // Estado padrão real da chave: o que o hook devolve com armazenamento vazio.
 function defaultStateFor(spec) {
   stub.reset()
-  const { result, unmount } = renderHook(() => spec.hook())
+  const { result, unmount } = renderHook(() => spec.hook(spec.usuarioId))
   const value = spec.select(result.current)
   expect(result.current.storageError).toBe('')
   unmount()
@@ -278,14 +289,14 @@ describe.each(hookSpecs)('$label', (spec) => {
       fc.property(spec.stateArb, (state) => {
         stub.reset()
 
-        const first = renderHook(() => spec.hook())
+        const first = renderHook(() => spec.hook(spec.usuarioId))
         spec.write(first.result, state)
         const written = spec.select(first.result.current)
         expect(first.result.current.storageError).toBe('')
         first.unmount()
 
         // Sessão seguinte: mesmo armazenamento, hook montado de novo.
-        const second = renderHook(() => spec.hook())
+        const second = renderHook(() => spec.hook(spec.usuarioId))
         expect(spec.select(second.result.current)).toEqual(written)
         expect(second.result.current.storageError).toBe('')
         second.unmount()
@@ -308,7 +319,7 @@ describe.each(hookSpecs)('$label', (spec) => {
         stub.seed({ [spec.key]: payload })
 
         // Montar o hook não propaga exceção: o load trata tudo em try/catch.
-        const { result, unmount } = renderHook(() => spec.hook())
+        const { result, unmount } = renderHook(() => spec.hook(spec.usuarioId))
 
         expect(spec.select(result.current)).toEqual(fallback)
         expect(result.current.storageError).not.toBe('')
@@ -324,7 +335,7 @@ describe.each(hookSpecs)('$label', (spec) => {
   // **Validates: Requirements 5.5, 6.6, 8.13, 9.9, 10.16**
   it('mantém o estado novo em memória e reporta Erro_Armazenamento quando setItem lança', () => {
     stub.reset()
-    const { result, unmount } = renderHook(() => spec.hook())
+    const { result, unmount } = renderHook(() => spec.hook(spec.usuarioId))
 
     stub.breakWrites()
     const expected = spec.mutate(result)
@@ -353,20 +364,20 @@ describe('useHistory.clearHistory', () => {
     fc.assert(
       fc.property(validEventsArb, (events) => {
         stub.reset()
-        stub.seed({ 'choosen.history.v1': JSON.stringify(events) })
+        stub.seed({ 'choosen.history.v1.1': JSON.stringify(events) })
 
-        const { result, unmount } = renderHook(() => useHistory())
+        const { result, unmount } = renderHook(() => useHistory(1))
         expect(result.current.events).toEqual(events)
 
         act(() => result.current.clearHistory())
         expect(result.current.events).toEqual([])
         expect(result.current.storageError).toBe('')
-        expect(stub.raw('choosen.history.v1')).toBeNull()
+        expect(stub.raw('choosen.history.v1.1')).toBeNull()
 
         act(() => result.current.clearHistory())
         expect(result.current.events).toEqual([])
         expect(result.current.storageError).toBe('')
-        expect(stub.raw('choosen.history.v1')).toBeNull()
+        expect(stub.raw('choosen.history.v1.1')).toBeNull()
 
         unmount()
       }),
@@ -376,9 +387,9 @@ describe('useHistory.clearHistory', () => {
 
   it('esvazia a memória e reporta erro quando removeItem lança', () => {
     stub.reset()
-    stub.seed({ 'choosen.history.v1': JSON.stringify([{ findId: 'sports-1', watchedAt: 10, seconds: 5 }]) })
+    stub.seed({ 'choosen.history.v1.1': JSON.stringify([{ findId: 'sports-1', watchedAt: 10, seconds: 5 }]) })
 
-    const { result, unmount } = renderHook(() => useHistory())
+    const { result, unmount } = renderHook(() => useHistory(1))
     stub.breakRemoves()
 
     act(() => result.current.clearHistory())
@@ -422,7 +433,7 @@ describe('useCommunities', () => {
       fc.property(fc.array(membershipCommandArb, { maxLength: 15 }), (commands) => {
         stub.reset()
 
-        const { result, unmount } = renderHook(() => useCommunities())
+        const { result, unmount } = renderHook(() => useCommunities(USUARIO))
 
         for (const { kind, communityId } of commands) {
           act(() => {
@@ -458,9 +469,9 @@ describe('useCommunities', () => {
     fc.assert(
       fc.property(payloadArb, (memberships) => {
         stub.reset()
-        stub.seed({ 'choosen.communities.v1': JSON.stringify(memberships) })
+        stub.seed({ [`choosen.communities.v1.${USUARIO}`]: JSON.stringify(memberships) })
 
-        const { result, unmount } = renderHook(() => useCommunities())
+        const { result, unmount } = renderHook(() => useCommunities(USUARIO))
 
         expect(result.current.storageError).toBe('')
         expect(result.current.memberships).toEqual(
@@ -504,9 +515,9 @@ describe('validação de lista', () => {
         const saved = [{ id: 'alvo', name, description, tone: 'gold', updatedAt: 1, videoIds: ['curiosities-1'] }]
 
         stub.reset()
-        stub.seed({ 'choosen.lists.v1': JSON.stringify(saved) })
+        stub.seed({ [`choosen.lists.v1.${USUARIO}`]: JSON.stringify(saved) })
 
-        const { result, unmount } = renderHook(() => useLists())
+        const { result, unmount } = renderHook(() => useLists(USUARIO))
 
         if (expectedAccepted) {
           expect(result.current.lists).toEqual(saved)
@@ -526,8 +537,8 @@ describe('validação de lista', () => {
 describe('migração das listas antigas', () => {
   it('converte os ids numéricos (1 a 9) para os ids do catálogo do back', () => {
     stub.reset()
-    stub.seed({ 'choosen.lists.v1': JSON.stringify([{ id: 'antiga', name: 'Antiga', description: '', tone: 'gold', updatedAt: 1, videoIds: [1, 8] }]) })
-    const { result, unmount } = renderHook(() => useLists())
+    stub.seed({ [`choosen.lists.v1.${USUARIO}`]: JSON.stringify([{ id: 'antiga', name: 'Antiga', description: '', tone: 'gold', updatedAt: 1, videoIds: [1, 8] }]) })
+    const { result, unmount } = renderHook(() => useLists(USUARIO))
     expect(result.current.lists[0].videoIds).toEqual(['curiosities-1', 'technology-1'])
     expect(result.current.storageError).toBe('')
     unmount()

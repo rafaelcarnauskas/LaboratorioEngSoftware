@@ -25,6 +25,10 @@ async function chamar(usuario, caminho, opcoes = {}) {
 
 export const carregarHistorico = (usuario) => chamar(usuario, '/historico/recentes?limite=100')
 
+// Todas as entradas (uma por vídeo e dia): `/historico/recentes` traz um item por
+// vídeo e perderia o tempo dos outros dias.
+export const carregarVisualizacoes = (limite = 100) => chamar(null, `/historico/visualizacoes?limite=${limite}`)
+
 export const registrarVisualizacao = (usuario, { findId, seconds, watchedAt }, { keepalive = false } = {}) =>
   chamar(usuario, '/historico/visualizacoes', { method: 'POST', keepalive, body: JSON.stringify({ findId, seconds, watchedAt }) })
 

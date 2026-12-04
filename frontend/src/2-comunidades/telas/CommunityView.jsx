@@ -72,21 +72,13 @@ function CommunityCard({ community, isJoined, onJoin, onLeave, onOpen }) {
   )
 }
 
-function CommunityView({ memberships, onJoin, onLeave, onOpenCommunity, onOpenCategory, storageError }) {
+function CommunityView({ memberships, onJoin, onLeave, onOpenCommunity, storageError }) {
   // A partição mora em modelo/communities.js: a Home usa a mesma função.
   // `suggested` é a seção "Descubra" desta tela.
   const { joined, suggested } = partitionCommunities(memberships)
 
-  // O card abre a Tela_Comunidade. `onOpenCategory` é o contrato antigo
-  // (abertura de finds por categoria) e fica como fallback enquanto App.jsx
-  // não é religado.
-  const openCommunity = (community) => {
-    if (onOpenCommunity) {
-      onOpenCommunity(community.id)
-      return
-    }
-    if (onOpenCategory) onOpenCategory(community.category)
-  }
+  // O card abre a Tela_Comunidade.
+  const openCommunity = (community) => onOpenCommunity?.(community.id)
 
   return (
     <div className="community-view">
@@ -102,7 +94,7 @@ function CommunityView({ memberships, onJoin, onLeave, onOpenCommunity, onOpenCa
         <h2 id="community-joined-title">Suas comunidades</h2>
         {joined.length === 0 ? (
           <p className="community-empty">
-            Você ainda não participa de nenhuma comunidade. Abra um vídeo e participe da comunidade por trás dele.
+            Você ainda não participa de nenhuma comunidade. Escolha uma em Descubra.
           </p>
         ) : (
           <div className="community-grid">

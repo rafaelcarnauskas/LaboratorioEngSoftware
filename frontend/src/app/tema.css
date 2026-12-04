@@ -80,11 +80,7 @@
 .my-time-heading h1,
 .edit-profile-heading h1,
 .change-password-heading h1,
-.notifications-heading h1,
-.whatsapp-heading h1,
 .manage-communities-heading h1,
-.plan-heading h1,
-.group-settings-heading h1,
 .system-admin-header h1 {
   margin: 0;
   color: var(--cor-texto);
@@ -102,11 +98,7 @@
 .search-heading > p:last-child,
 .edit-profile-heading p:last-child,
 .change-password-heading p:last-child,
-.notifications-heading p:last-child,
-.whatsapp-heading p:last-child,
 .manage-communities-heading p:last-child,
-.plan-heading p:last-child,
-.group-settings-heading p:last-child,
 .system-admin-header p:not(.system-admin-eyebrow) {
   max-width: 600px;
   color: var(--cor-texto-suave);
@@ -201,15 +193,10 @@
 .edit-profile-card,
 .edit-profile-fields,
 .change-password-fields,
-.notification-panel,
 .manage-community-list,
 .manage-community-panel,
 .manage-community-hero,
 .manage-community-stats,
-.plan-card,
-.plan-cycle,
-.group-panel,
-.group-picker button,
 .time-card,
 .painel-cartao,
 .videos-row,
@@ -229,29 +216,13 @@
   box-shadow: var(--sombra-cartao);
 }
 
-.plan-card--featured {
-  border-color: var(--cor-destaque);
-  background: linear-gradient(180deg, #4a5b77, #43536e);
-  box-shadow: 0 0 0 1px rgba(242, 184, 68, 0.25), var(--sombra-elevada);
-}
-
-.plan-card--current {
-  box-shadow: inset 0 0 0 1px rgba(242, 184, 68, 0.22), var(--sombra-cartao);
-}
-
-.whatsapp-status {
-  border-radius: 14px;
-}
-
 /* --- Botões ----------------------------------------------------------------- */
 
 .edit-profile-save,
 .manage-save-button,
-.group-save-button,
 .lists-primary-button,
 .search-primary-button,
 .videos-page .videos-primary,
-.plan-button--current,
 .admin-button {
   box-shadow: 0 10px 22px -14px rgba(242, 184, 68, 0.9);
   transition: background-color var(--transicao), transform var(--transicao), box-shadow var(--transicao);
@@ -259,7 +230,6 @@
 
 .edit-profile-save:hover,
 .manage-save-button:hover,
-.group-save-button:hover,
 .lists-primary-button:hover,
 .search-primary-button:hover,
 .videos-page .videos-primary:hover {
@@ -271,10 +241,7 @@
 .edit-profile-cancel,
 .profile-upload-button,
 .manage-save-button,
-.manage-system-button,
-.group-save-button,
-.group-invite-button,
-.plan-button {
+.manage-system-button {
   border-radius: 10px;
 }
 
@@ -283,13 +250,11 @@
 .edit-profile-fields input,
 .edit-profile-fields textarea,
 .change-password-fields input,
-.whatsapp-phone-field input,
 .manage-field input,
 .manage-field textarea,
 .videos-form input,
 .videos-form textarea,
-.videos-form select,
-.group-member-manage select {
+.videos-form select {
   border-radius: 10px;
   transition: border-color var(--transicao), box-shadow var(--transicao);
 }
@@ -307,13 +272,7 @@
   box-shadow: 0 0 0 3px rgba(242, 184, 68, 0.14);
 }
 
-/* --- Interruptores ------------------------------------------------------- */
 
-.notification-switch.is-enabled,
-.time-toggle.is-enabled {
-  background: var(--cor-destaque);
-  box-shadow: 0 0 0 3px rgba(242, 184, 68, 0.14);
-}
 
 /* --- Telas pequenas ------------------------------------------------------- */
 

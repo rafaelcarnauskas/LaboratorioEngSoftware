@@ -11,7 +11,9 @@ import { communities, findCommunity } from './communities'
 import { installLocalStorageStub } from '../../tests/helpers/localStorageStub'
 
 const RUNS = 100
-const storageKey = 'choosen.communityNiches.v1'
+// Os filtros ficam na chave do usuário logado.
+const usuarioId = 'u1'
+const storageKey = `choosen.communityNiches.v1.${usuarioId}`
 
 let stub = null
 let restoreStorage = null
@@ -61,7 +63,7 @@ describe('useCommunityNiches', () => {
       fc.property(toggleScenario, ({ communityId, sequence, repeated }) => {
         stub.reset()
 
-        const { result, unmount } = renderHook(() => useCommunityNiches())
+        const { result, unmount } = renderHook(() => useCommunityNiches(usuarioId))
 
         for (const nicheId of sequence) {
           act(() => result.current.toggleNiche(communityId, nicheId))
@@ -108,7 +110,7 @@ describe('useCommunityNiches', () => {
         stub.reset()
         stub.seed({ [storageKey]: JSON.stringify(raw) })
 
-        const { result, unmount } = renderHook(() => useCommunityNiches())
+        const { result, unmount } = renderHook(() => useCommunityNiches(usuarioId))
 
         expect(result.current.storageError).toBe('')
         expect(result.current.nichesByCommunity).toEqual(sanitizeNicheMap(raw, communities))

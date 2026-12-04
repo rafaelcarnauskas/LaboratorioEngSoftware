@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.autenticacao.api import PerfilPublico, obter_usuario_atual
 from app.comunidades.modelo import Comunidade
 from app.comunidades.servico import ComunidadeNaoEncontradaError, ServicoComunidades
+from app.mensageria import instante_iso
 
 
 class NichoResposta(BaseModel):
@@ -36,6 +37,12 @@ class ParticipacaoResposta(BaseModel):
     comunidade_id: str
     participou_agora: bool
     mensagem: str
+    quantidade_membros: int
+
+
+class MinhaParticipacaoResposta(BaseModel):
+    comunidade_id: str
+    entrou_em: str
 
 
 class ComunidadeRequisicao(BaseModel):
@@ -143,6 +150,19 @@ def editar_comunidade(
     return servico.salvar_comunidade(comunidade_id, nome, descricao, finais)
 
 
+# Declarada antes de /{comunidade_id} para "minhas" não ser lido como id.
+@router.get("/minhas", response_model=list[MinhaParticipacaoResposta])
+def minhas_comunidades(
+    usuario: PerfilPublico = Depends(obter_usuario_atual),
+    servico: ServicoComunidades = Depends(obter_servico),
+) -> list[MinhaParticipacaoResposta]:
+    """Comunidades de que o usuário logado participa (fonte para o frontend convergir)."""
+    return [
+        MinhaParticipacaoResposta(comunidade_id=p.comunidade_id, entrou_em=instante_iso(p.entrou_em))
+        for p in servico.participacoes_do_usuario(usuario.id)
+    ]
+
+
 @router.get("/{comunidade_id}", response_model=ComunidadeResposta)
 def detalhar_comunidade(comunidade_id: str,
                         servico: ServicoComunidades = Depends(obter_servico)) -> Comunidade:
@@ -182,6 +202,7 @@ def participar(
         comunidade_id=comunidade_id,
         participou_agora=participou_agora,
         mensagem=mensagem,
+        quantidade_membros=servico.quantidade_membros(comunidade_id),
     )
 
 
@@ -200,4 +221,5 @@ def sair(
         comunidade_id=comunidade_id,
         participou_agora=False,
         mensagem="Usuário saiu da comunidade." if saiu else "Usuário não participava da comunidade.",
+        quantidade_membros=servico.quantidade_membros(comunidade_id),
     )
