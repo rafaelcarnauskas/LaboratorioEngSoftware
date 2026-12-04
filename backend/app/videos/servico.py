@@ -575,14 +575,14 @@ class VideoService:
         """
         if self.midia_dir is None:
             raise ValueError("Envio de vídeo indisponível: pasta de mídia não configurada.")
-        duracao, altura = midia.sondar(origem)
+        duracao, lado_menor = midia.sondar(origem)
         video_id = uuid4().hex
         d = self._validar({**dados, "id": video_id, "autor_id": autor_id, "duracao_segundos": duracao,
                            "thumbnail_url": f"/api/v1/videos/{video_id}/capa", "midia_url": None,
                            "publicado_em": None})
         provisoria, final = self.midia_dir / f".envio-{video_id}", self.midia_dir / video_id
         try:
-            midia.converter(origem, provisoria, altura, duracao)
+            midia.converter(origem, provisoria, lado_menor, duracao)
             with self._fabrica.begin() as sessao:
                 for arquivo in provisoria.iterdir():
                     conteudo = arquivo.read_bytes()
