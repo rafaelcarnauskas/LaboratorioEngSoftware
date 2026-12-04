@@ -6,6 +6,8 @@ import { searchVideos } from './modelo/search'
 import useLists from './modelo/useLists'
 import useVideoCatalog from './modelo/useVideoCatalog'
 import { apiAtiva, buscarVideos } from './servico'
+// Diálogo "Salvar em listas", compartilhado pela Busca e pelo Finds.
+import SaveVideoDialog from './telas/SalvarEmListas'
 
 // buscar(termo, categoria, duração, ordem, comunidade, autor) do Serviço de Busca. Devolve null
 // quando não há back, e a tela fica com o resultado local. A nota mínima filtra a resposta.
@@ -22,6 +24,6 @@ export async function searchOnServer({ query, category, duration, sort, minRatin
 }
 
 export {
-  presentCatalogVideo,
+  presentCatalogVideo, SaveVideoDialog,
   categoryDefinitions, categoryKey, resolveCategory, searchVideos, useLists, useVideoCatalog, videoCatalog,
 }

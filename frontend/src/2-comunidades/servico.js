@@ -2,37 +2,58 @@ import { getToken } from '../1-autenticacao/modelo/session.js'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
-export async function participarNaComunidade(comunidadeId, usuarioId = 'usuario-demo') {
-  if (import.meta.env.MODE === 'test') {
-    return { comunidade_id: comunidadeId, participou_agora: true }
-  }
-
-  let response
-  const token = getToken()
-
-  try {
-    response = await fetch(`${API_URL}/api/v1/comunidades/${comunidadeId}/participar`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ usuario_id: usuarioId }),
-    })
-  } catch {
-    throw new Error('Não foi possível conectar ao backend de comunidades. Verifique se a API está executando.')
-  }
-
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new Error(body?.detail ?? 'Não foi possível entrar na comunidade.')
-  }
-
-  return response.json()
-}
-
 // O backend grátis do Render pode levar ~50 s para acordar; 8 s fazia o catálogo cair nos dados de exemplo.
 const TEMPO_LIMITE_MS = 30_000
+
+// Nos testes as participações ficam só no navegador (sem rede).
+const emTeste = () => import.meta.env.MODE === 'test'
+
+// Chamada de participação com prazo. O usuário vem do token, nunca do corpo.
+async function chamarParticipacao(caminho, method, mensagemPadrao) {
+  const token = getToken()
+  const controle = new AbortController()
+  const prazo = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS)
+  try {
+    let response
+    try {
+      response = await fetch(`${API_URL}/api/v1${caminho}`, {
+        method,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: controle.signal,
+      })
+    } catch {
+      throw new Error('Sem conexão com o servidor. Tente de novo em instantes.')
+    }
+    const body = await response.json().catch(() => null)
+    if (!response.ok) {
+      // `detail` do back já é uma frase para a pessoa (ex.: "Comunidade não encontrada.").
+      throw new Error(response.status < 500 && typeof body?.detail === 'string' ? body.detail : mensagemPadrao)
+    }
+    return body
+  } finally {
+    clearTimeout(prazo)
+  }
+}
+
+// `POST /comunidades/{id}/participar`: devolve `quantidade_membros` atualizada.
+export async function participarNaComunidade(comunidadeId) {
+  if (emTeste()) return { comunidade_id: comunidadeId, participou_agora: true }
+  return chamarParticipacao(`/comunidades/${encodeURIComponent(comunidadeId)}/participar`, 'POST',
+    'Não foi possível entrar na comunidade. Tente de novo.')
+}
+
+// `DELETE /comunidades/{id}/participar`: devolve `quantidade_membros` atualizada.
+export async function sairDaComunidade(comunidadeId) {
+  if (emTeste()) return { comunidade_id: comunidadeId, participou_agora: false }
+  return chamarParticipacao(`/comunidades/${encodeURIComponent(comunidadeId)}/participar`, 'DELETE',
+    'Não foi possível sair da comunidade. Tente de novo.')
+}
+
+// `GET /comunidades/minhas`: `[{ comunidade_id, entrou_em }]` de quem está logado.
+export async function minhasComunidades() {
+  if (emTeste()) return []
+  return chamarParticipacao('/comunidades/minhas', 'GET', 'Não foi possível carregar suas comunidades.')
+}
 
 // Catálogo de comunidades em `GET /api/v1/comunidades` (exige sessão).
 export async function buscarComunidades() {

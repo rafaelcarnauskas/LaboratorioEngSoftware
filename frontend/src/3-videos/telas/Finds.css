@@ -93,18 +93,10 @@
   box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
 }
 
-.finds-profile-link {
+.finds-author {
   display: flex;
   align-items: center;
   min-width: 0;
-}
-
-.finds-profile-link:hover .finds-post-author {
-  text-decoration: underline;
-}
-
-.finds-profile-link:hover .finds-avatar {
-  filter: brightness(1.15);
 }
 
 /* --- Trilho esquerdo: marca, contexto e atalhos ------------------------- */
@@ -335,7 +327,7 @@
   gap: 8px;
 }
 
-.finds-video-author .finds-profile-link {
+.finds-video-author .finds-author {
   gap: 9px;
   margin-right: 2px;
 }
@@ -346,31 +338,7 @@
   font-weight: 650;
 }
 
-.finds-follow {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid rgb(255 255 255 / 35%);
-  border-radius: 999px;
-  color: var(--finds-text);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 26px;
-  white-space: nowrap;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-}
-
-.finds-follow:hover {
-  border-color: rgb(255 255 255 / 70%);
-  background: rgb(255 255 255 / 8%);
-}
-
-.finds-follow--following {
-  border-color: rgba(242, 184, 68, 0.6);
-  background: rgba(242, 184, 68, 0.14);
-  color: var(--finds-gold);
-}
-
-/* Pílula de comunidade, ao lado do Seguir, no dourado da marca. */
+/* Pílula de comunidade, ao lado do autor, no dourado da marca. */
 .finds-community {
   display: inline-flex;
   align-items: center;
@@ -903,12 +871,20 @@
   color: #2d374c;
   font-size: 11px;
   font-weight: 750;
-  pointer-events: none;
+  transition: background-color 160ms ease;
+}
+
+.finds-community-membership:hover {
+  background: var(--finds-gold-strong);
 }
 
 .finds-community-membership--joined {
   background: rgba(242, 184, 68, 0.16);
   color: var(--finds-gold);
+}
+
+.finds-community-membership--joined:hover {
+  background: rgba(242, 184, 68, 0.26);
 }
 
 /* O painel de comentários sempre toma o espaço da lateral para não ficar por
@@ -1114,6 +1090,9 @@
 /* Painel de comentários: estados da lista, hora do comentário e emojis. */
 .finds-comments-estado { margin: 0 0 12px; color: var(--finds-muted); font-size: 14px; }
 .finds-comment-time { display: block; margin-top: 2px; color: #8e9bb0; font-size: 11px; }
+/* Comentário otimista, ainda sem resposta do servidor. */
+.finds-comment--pendente { opacity: 0.7; }
+.finds-comment-pendente { display: block; margin-top: 2px; color: #8e9bb0; font-size: 11px; font-style: italic; }
 .finds-comments-footer { position: relative; }
 .finds-emoji-picker {
   position: absolute; left: 12px; bottom: calc(100% - 6px); z-index: 2;

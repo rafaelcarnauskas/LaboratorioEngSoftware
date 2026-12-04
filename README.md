@@ -12,7 +12,8 @@ frontend/                  Aplicação React + Vite
     2-comunidades/         Home, comunidades e gestão de comunidades
     3-videos/              Finds (feed de vídeos)
     4-busca-listas/        Busca e listas
-    5-historico/           Histórico, Meu tempo, notificações e alertas
+    5-historico/           Histórico, Meu tempo, Meu painel e recomendações
+    6-cobranca/            Faturas e caixa de saída
     tests/                 Testes de integração entre contextos
     assets/                Imagens e ícones
 selenium/                  Testes end-to-end em Python
@@ -27,10 +28,15 @@ Cada contexto segue o mesmo formato: `telas/` (View), `orquestrador.js`
 
 A versão integrada reúne Home, Profile, My Time, History, Lists e Search da
 branch `victor`, os Reels de `murilo/reels` e os testes Selenium dos dois autores.
-Os dados são de demonstração. Com o backend rodando (seção Backend), Histórico,
-Meu tempo, Busca e Listas usam a API e o navegador guarda só uma cópia; sem o
-backend, essas telas continuam funcionando com os dados salvos no navegador e
-mostram um aviso.
+O app precisa do backend (seção Backend): login, vídeos e comunidades vêm da API.
+Histórico, Meu tempo, Listas e participação em comunidades usam a API, e o
+navegador guarda uma cópia separada por usuário. Se o servidor cair durante o
+uso, essas telas continuam com a cópia local e mostram um aviso. Sem o catálogo,
+o app oferece "Tentar de novo".
+
+Entrar ou sair de uma comunidade, curtir, avaliar e comentar aparecem na tela na
+hora e são confirmados pelo servidor em segundo plano; se ele recusar, a mudança
+é desfeita e um aviso aparece.
 
 O `package.json` existe apenas dentro de `frontend/`. Rode os comandos npm a
 partir dessa pasta, não da raiz do repositório.
@@ -44,17 +50,16 @@ npm run dev
 Abra http://localhost:5173/. O Vite usa porta fixa e informa um erro caso esteja
 ocupada.
 
-Na primeira vez o app pede login. Enquanto não há backend, use o usuário de teste
-**victor@email.com** / **choosen123** (definido em `frontend/src/1-autenticacao/modelo/session.js`).
+Na primeira vez o app pede login. O backend cria o usuário de demonstração
+**victor@email.com** / **choosen123** (`backend/app/autenticacao/semear.py`).
 O login fica salvo no navegador; o botão Sair, no Perfil, encerra a sessão e volta ao login.
 
 Também é possível criar uma conta pelo link **Create account** da tela de login
-(nome, e-mail, senha com no mínimo 8 caracteres e confirmação). Sem backend, as
-contas ficam salvas só no navegador em que foram criadas.
+(nome, e-mail, senha com no mínimo 8 caracteres e confirmação).
 
-Os cards Sports e Cute abrem os Reels. As demais categorias abrem Search.
-Também é possível abrir http://localhost:5173/?tela=reels&categoria=sports.
-O botão Home dos Reels retorna à aplicação principal.
+Os cards de comunidade da Home abrem a comunidade, e cada vídeo abre o feed (Finds).
+Também é possível abrir http://localhost:5173/?tela=finds&comunidade=poli-usp.
+O logo do Finds volta ao início.
 
 ## Backend
 
@@ -68,9 +73,21 @@ python -m pytest
 ```
 
 Documentação interativa em http://localhost:8000/docs. Sem `DATABASE_URL` o banco é
-um SQLite local (`choosen.db`). Enquanto a parte 1 (autenticação) não existe no
-back, as rotas por usuário (Histórico, Listas) identificam o usuário pelo
-cabeçalho provisório `X-Usuario`.
+um SQLite local (`choosen.db`). As rotas por usuário identificam quem está
+logado pelo token (`Authorization: Bearer`).
+
+Parte 2 (Comunidades), prefixo `/api/v1`:
+
+- `GET /comunidades`, `GET /comunidades/{id}`; `POST /comunidades` e `PUT /comunidades/{id}` (só administrador do sistema)
+- `GET /comunidades/minhas` (participações de quem está logado)
+- `POST|DELETE /comunidades/{id}/participar` (devolve a nova `quantidade_membros`)
+
+Parte 5 (Histórico), prefixo `/api/v1`: o tempo assistido é guardado por vídeo e
+por dia, para Meu tempo contar cada minuto no dia certo.
+
+- `POST /historico/visualizacoes`, `GET /historico/visualizacoes` (uma entrada por vídeo e dia)
+- `GET /historico/recentes` (um item por vídeo), `DELETE /historico`
+- `GET /tempo/resumo`, `GET|PUT /tempo/preferencias`
 
 Parte 4 (Busca e listas), prefixo `/api/v1`:
 

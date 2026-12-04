@@ -21,7 +21,7 @@ import userEvent from '@testing-library/user-event'
 import App from '../app/App'
 import { videoCatalog } from '../4-busca-listas/modelo/videoCatalog'
 import { installLocalStorageStub } from './helpers/localStorageStub'
-import { mockarFetchPerfil, semearSessao } from './helpers/sessaoValida'
+import { mockarFetchPerfil, perfilPadrao, semearSessao } from './helpers/sessaoValida'
 
 let stub = null
 let restoreStorage = null
@@ -74,18 +74,16 @@ const sectionTitles = () =>
 // --- Barra_Superior ------------------------------------------------------
 
 describe('Barra_Superior', () => {
-  // marca e notificações são os únicos elementos
-  // interativos; a busca global saiu do header.
-  it('tem apenas a marca e o controle de notificações', async () => {
+  // só a marca; a busca global e o sino (que não fazia nada) saíram do header.
+  it('tem apenas a marca, sem controles', async () => {
     await mountApp()
 
     const header = topBar()
     expect(header).not.toBeNull()
     expect(within(header).getByText('CHOOSEN')).toBeTruthy()
 
-    const controls = within(header).getAllByRole('button')
-    expect(controls).toHaveLength(1)
-    expect(controls[0].getAttribute('aria-label')).toBe('Notificações')
+    expect(within(header).queryAllByRole('button')).toHaveLength(0)
+    expect(within(header).queryByLabelText('Notificações')).toBeNull()
 
     expect(within(header).queryByRole('searchbox')).toBeNull()
     expect(within(header).queryByRole('textbox')).toBeNull()
@@ -123,7 +121,7 @@ describe('Tela_Home', () => {
   it('omite a seção de sugestões quando todas as comunidades estão aderidas', async () => {
     const now = Date.now()
     stub.seed({
-      'choosen.communities.v1': JSON.stringify([
+      [`choosen.communities.v1.${perfilPadrao.id}`]: JSON.stringify([
         { id: 'poli-usp', joinedAt: now - 3000 },
         { id: 'judo-brasil', joinedAt: now - 2000 },
         { id: 'vida-de-pet', joinedAt: now - 1000 },
@@ -147,8 +145,9 @@ describe('Tela_Home', () => {
 
   //limpar o histórico leva a Home de volta ao estado vazio.
   it('volta ao estado vazio do histórico recente depois de limpar o histórico', async () => {
+    // Histórico do usuário da sessão semeada (id 1).
     stub.seed({
-      'choosen.history.v1': JSON.stringify([
+      [`choosen.history.v1.${perfilPadrao.id}`]: JSON.stringify([
         { findId: 'sports-1', watchedAt: Date.now() - 60_000, seconds: 30 },
       ]),
     })
@@ -322,25 +321,25 @@ describe('Tela_History', () => {
 // --- Tela_MyTime ---------------------------------------------------------
 
 describe('Tela_MyTime', () => {
-  //sem a chave gravada, limite de 60 minutos,
-  // `bedtime` e `screenTime` habilitados, `weekly` desabilitado — e, sem
-  // histórico, zero minuto no dia corrente.
+  //sem a chave gravada, limite de 60 minutos, sem lembretes na tela — e, sem
+  // histórico, zero minuto no dia corrente e o selo com texto neutro.
   it('adota os padrões com o armazenamento limpo', async () => {
     window.history.pushState(null, '', '/profile/my-time')
     await mountApp()
 
-    expect(stub.raw('choosen.mytime.v1')).toBeNull()
+    expect(stub.raw(`choosen.mytime.v1.${perfilPadrao.id}`)).toBeNull()
 
     expect(screen.getByRole('button', { name: '1 hora' }).getAttribute('aria-pressed')).toBe('true')
     for (const label of ['30 min', '45 min', '1,5 hora', '2 horas']) {
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('false')
     }
 
-    const checked = (name) =>
-      screen.getByRole('switch', { name }).getAttribute('aria-checked')
-    expect(checked(/^Lembrete de hora de dormir/)).toBe('true')
-    expect(checked(/^Alertas de tempo de tela/)).toBe('true')
-    expect(checked(/^Relatório semanal de resumo/)).toBe('false')
+    // Sem a seção de lembretes (nada os dispara) e sem a promessa de alerta.
+    expect(screen.queryAllByRole('switch')).toHaveLength(0)
+    expect(screen.queryByText(/Enviaremos um alerta/)).toBeNull()
+    // Sem uso na semana: texto neutro no lugar do elogio do selo.
+    expect(screen.getByText('Assista a alguns vídeos dentro do seu limite para ganhar o selo.')).toBeTruthy()
+    expect(screen.queryByText(/Excelente trabalho/)).toBeNull()
 
     // Sem histórico: zero minuto hoje, contra o limite padrão de 60.
     const today = document.querySelector('.screen-time-number-row')
@@ -358,11 +357,9 @@ describe('Tela_Communities', () => {
     const user = await mountApp()
     await user.click(screen.getByRole('button', { name: 'Comunidades' }))
 
-    expect(stub.raw('choosen.communities.v1')).toBeNull()
+    expect(stub.raw(`choosen.communities.v1.${perfilPadrao.id}`)).toBeNull()
     expect(
-      screen.getByText(
-        'Você ainda não participa de nenhuma comunidade. Abra um vídeo e participe da comunidade por trás dele.',
-      ),
+      screen.getByText('Você ainda não participa de nenhuma comunidade. Escolha uma em Descubra.'),
     ).toBeTruthy()
     // A seção "Descubra" segue com o catálogo inteiro à disposição.
     expect(screen.getByRole('heading', { level: 2, name: 'Descubra' })).toBeTruthy()

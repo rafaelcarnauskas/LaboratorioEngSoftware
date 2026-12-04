@@ -11,7 +11,7 @@
 // necessário porque nenhuma destas propriedades fala de foco.
 // `React` entra explicitamente porque o transform de JSX destes testes é o
 // clássico (`React.createElement`), não o automático do build.
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest'
 import { cleanup, render, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import fc from 'fast-check'
@@ -128,28 +128,90 @@ describe('Finds — ações e comunidades', () => {
     expect(like.textContent).toBe(formatCount(find.likes))
   })
 
-  it('substitui recomendações de perfis por comunidades e permite entrar sem sair do vídeo', async () => {
+  it('substitui recomendações de perfis por comunidades: o card abre e "Participar" é um botão à parte', async () => {
     const user = userEvent.setup()
     const joined = []
-    const { container, getByRole, queryByText } = render(
-      <Finds
-        communityId="vida-de-pet"
-        onJoinCommunity={(communityId) => joined.push(communityId)}
-      />,
-    )
+    const left = []
+    const opened = []
+    const props = {
+      communityId: 'vida-de-pet',
+      onJoinCommunity: (communityId) => joined.push(communityId),
+      onLeaveCommunity: (communityId) => left.push(communityId),
+      onOpenCommunity: (communityId) => opened.push(communityId),
+    }
+    const { container, getByRole, queryByText, rerender } = render(<Finds {...props} />)
+    const side = within(container.querySelector('.finds-side'))
 
     expect(getByRole('heading', { name: 'Comunidades relacionadas' })).toBeTruthy()
     expect(queryByText('Sugestões para você')).toBeNull()
     expect(container.querySelector('.finds-menu')).toBeNull()
-    expect(
-      within(container.querySelector('.finds-side')).queryByRole('button', {
-        name: 'Entrar na comunidade Vida de Pet',
-      }),
-    ).toBeNull()
+    expect(side.queryByRole('button', { name: 'Abrir a comunidade Vida de Pet' })).toBeNull()
 
-    await user.click(getByRole('button', { name: 'Entrar na comunidade Poli USP' }))
+    // Clicar no card só abre: não entra nem sai.
+    await user.click(side.getByRole('button', { name: 'Abrir a comunidade Poli USP' }))
+    expect([opened, joined, left]).toEqual([['poli-usp'], [], []])
 
+    const participar = side.getByRole('button', { name: 'Participar de Poli USP' })
+    expect([participar.textContent, participar.getAttribute('aria-pressed')]).toEqual(['Participar', 'false'])
+    await user.click(participar)
     expect(joined).toEqual(['poli-usp'])
+
+    rerender(<Finds {...props} memberships={[{ id: 'poli-usp' }]} />)
+    const participando = side.getByRole('button', { name: 'Participar de Poli USP' })
+    expect([participando.textContent, participando.getAttribute('aria-pressed')]).toEqual(['Participando', 'true'])
+    await user.click(participando)
+    expect(left).toEqual(['poli-usp'])
+  })
+
+  it('autor e capa sem arquivo são só conteúdo, sem botões sem efeito nem "Seguir"', () => {
+    const find = finds.find((item) => !(item.midias?.length > 0))
+    const { container } = render(<Finds communityId={find.communityId} niches={[find.nicheId]} />)
+    const post = container.querySelector(`[data-find-id="${find.id}"]`)
+
+    expect(within(post).queryByRole('button', { name: /Ver perfil de|Seguir|Reproduzir vídeo/ })).toBeNull()
+    expect(post.querySelector('[data-testid="acao-seguir"]')).toBeNull()
+    expect(within(post).getByText(`@${find.author}`).closest('button')).toBeNull()
+    expect(post.querySelector('.finds-video-image').closest('button')).toBeNull()
+  })
+})
+
+describe('Finds — salvar em listas', () => {
+  // jsdom não implementa <dialog>.showModal/close.
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', '') }
+    HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open') }
+  })
+
+  it('"Salvar" abre o diálogo da Busca, grava em onListsChange e avisa no rodapé do feed', async () => {
+    const find = finds[0]
+    const lists = [
+      { id: 'l1', name: 'Favoritos', description: '', tone: 'gold', videoIds: [], updatedAt: 1 },
+      { id: 'l2', name: 'Depois', description: '', tone: 'gold', videoIds: [], updatedAt: 1 },
+    ]
+    const onListsChange = vi.fn()
+    const user = userEvent.setup()
+    const { container, getByRole, getByTestId, rerender } = render(
+      <Finds communityId={find.communityId} niches={[find.nicheId]} lists={lists} onListsChange={onListsChange} />,
+    )
+    const salvar = () => container.querySelector(`[data-find-id="${find.id}"] [data-testid="acao-salvar"]`)
+    expect(salvar().getAttribute('aria-pressed')).toBe('false')
+
+    await user.click(salvar())
+    const dialog = within(getByRole('dialog', { name: 'Salvar em listas' }))
+    expect(dialog.getByText(find.title)).toBeTruthy()
+    await user.click(dialog.getByRole('checkbox', { name: /Favoritos/ }))
+    await user.click(dialog.getByRole('checkbox', { name: /Depois/ }))
+    await user.click(dialog.getByRole('button', { name: 'Salvar alterações' }))
+
+    expect(onListsChange).toHaveBeenCalledTimes(1)
+    const [nextLists] = onListsChange.mock.calls[0]
+    expect(nextLists.map((list) => list.videoIds)).toEqual([[find.id], [find.id]])
+    expect(getByTestId('aviso-finds').textContent).toBe(`“${find.title}” salvo em 2 listas.`)
+    expect(container.querySelector('dialog')).toBeNull()
+
+    // Com o vídeo numa lista, o marcador fica ativo.
+    rerender(<Finds communityId={find.communityId} niches={[find.nicheId]} lists={nextLists} onListsChange={onListsChange} />)
+    expect(salvar().getAttribute('aria-pressed')).toBe('true')
   })
 })
 
@@ -185,7 +247,8 @@ describe('Finds — comentário válido', () => {
             const items = [...panel.getByTestId('lista-comentarios').querySelectorAll('li')]
             expect(items).toHaveLength(submitted.length)
             expect(items.map((item) => item.textContent)).toEqual(
-              submitted.map((value) => `mendesvictor ${value}`),
+              // Sem sessão, o autor do comentário novo é "você".
+              submitted.map((value) => `você ${value}`),
             )
 
             // Contador = commentCount inicial + quantidade submetida.

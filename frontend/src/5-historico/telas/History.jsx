@@ -45,11 +45,13 @@ export default function History({ events = [], onClearHistory, onBack, onOpenFin
               <div className="history-group-heading"><h2>{group.label}</h2><span>{group.items.length} {group.items.length === 1 ? 'vídeo' : 'vídeos'}</span></div>
               <div className="history-list">
                 {group.items.map((item) => {
-                  const isMenuOpen = openMenuId === item.findId
-                  const menuId = `history-menu-${item.findId}`
+                  // O mesmo find pode aparecer em dias diferentes: a entrada é find + instante.
+                  const entryId = `${item.findId}-${item.watchedAt}`
+                  const isMenuOpen = openMenuId === entryId
+                  const menuId = `history-menu-${entryId}`
 
                   return (
-                    <article className="history-card" key={item.findId}>
+                    <article className="history-card" key={entryId}>
                       <div className="history-thumbnail" style={{ backgroundImage: `url(${item.find.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }}><span className="history-play" aria-hidden="true">▶</span></div>
                       <div className="history-card-body">
                         <div className="history-card-copy"><span className="history-category">{item.communityName}</span><h3>{item.find.title}</h3><p>{item.find.author}</p></div>
@@ -61,7 +63,7 @@ export default function History({ events = [], onClearHistory, onBack, onOpenFin
                             aria-haspopup="menu"
                             aria-expanded={isMenuOpen}
                             aria-controls={isMenuOpen ? menuId : undefined}
-                            onClick={() => setOpenMenuId(isMenuOpen ? null : item.findId)}
+                            onClick={() => setOpenMenuId(isMenuOpen ? null : entryId)}
                           >
                             •••
                           </button>

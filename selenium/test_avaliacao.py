@@ -37,6 +37,11 @@ class TestAvaliacao(unittest.TestCase):
         self.driver.get(URL_FINDS)
         self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, PRIMEIRO_FIND)))
 
+    def esperar_envio(self, find):
+        self.wait.until(lambda driver: find.find_element(
+            By.CSS_SELECTOR, '[role="radiogroup"]'
+        ).get_attribute("aria-busy") == "false")
+
     def test_avalia_video_e_aparece_em_minhas_avaliacoes(self):
         find = self.driver.find_element(By.CSS_SELECTOR, PRIMEIRO_FIND)
         find.find_element(By.CSS_SELECTOR, '[role="radio"][aria-label="4 estrelas"]').click()
@@ -46,6 +51,8 @@ class TestAvaliacao(unittest.TestCase):
                 By.CSS_SELECTOR, '[role="radio"][aria-label="4 estrelas"]'
             ).get_attribute("aria-checked") == "true"
         )
+        # A estrela acende na hora (otimista): espera o servidor confirmar antes de sair da tela.
+        self.esperar_envio(find)
         resumo = find.find_element(By.CSS_SELECTOR, '[data-testid="avaliacao-resumo"]').text
         self.assertIn("avalia", resumo)
 
@@ -63,6 +70,7 @@ class TestAvaliacao(unittest.TestCase):
             estrela.get_attribute("aria-checked") == "false"
             for estrela in find.find_elements(By.CSS_SELECTOR, '[role="radio"]')
         ))
+        self.esperar_envio(find)
         self.assertFalse(find.find_elements(By.XPATH, './/button[normalize-space()="Remover avaliação"]'))
         # Só vale num banco em que ninguém mais avaliou sports-1 (estado inicial).
         resumo = find.find_element(By.CSS_SELECTOR, '[data-testid="avaliacao-resumo"]').text

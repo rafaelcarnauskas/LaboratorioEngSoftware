@@ -37,10 +37,15 @@ def rotulo_grupo(ms, agora):
     return f"{dia.day} de {MESES[dia.month - 1]} de {dia.year}"
 
 
+def _mesmo_dia(v, nova):
+    return v.find_id == nova.find_id and chave_dia(v.assistido_em) == chave_dia(nova.assistido_em)
+
+
 def mesclar(visualizacoes, nova):
-    """Uma entrada por find: revisitar soma os segundos e avança o instante."""
-    existente = next((v for v in visualizacoes if v.find_id == nova.find_id), None)
-    outras = [v for v in visualizacoes if v.find_id != nova.find_id]
+    """Uma entrada por (find, dia local): revisitar no mesmo dia soma os segundos e avança o
+    instante; outro dia vira outra entrada, para o tempo de tela cair no dia certo."""
+    existente = next((v for v in visualizacoes if _mesmo_dia(v, nova)), None)
+    outras = [v for v in visualizacoes if not _mesmo_dia(v, nova)]
     if existente is not None:
         nova = Visualizacao(
             find_id=nova.find_id,
@@ -98,20 +103,33 @@ def registrar_visualizacao(repo, usuario, find_id, segundos, assistido_em, outbo
         raise ValueError("findId vazio")
     if not 0 < segundos <= MAX_SEGUNDOS:
         raise ValueError("segundos fora do intervalo")
-    atual = mesclar(repo.visualizacoes(usuario), Visualizacao(find_id, segundos, assistido_em))
+    nova = Visualizacao(find_id, segundos, assistido_em)
+    atual = mesclar(repo.visualizacoes(usuario), nova)
     repo.salvar_visualizacoes(usuario, atual)
     if outbox is not None:
         outbox.registrar(repo.sessao, VISUALIZACAO_REGISTRADA, find_id,
                          {"usuario_id": usuario, "video_id": find_id, "segundos": segundos})
-    return next(v for v in atual if v.find_id == find_id)
+    # Sem a entrada (antiga demais para caber nas 100), devolve a própria visualização.
+    return next((v for v in atual if _mesmo_dia(v, nova)), nova)
 
 
 def historico(repo, usuario, agora):
     return agrupar_historico(repo.visualizacoes(usuario), agora)
 
 
-def recentes(repo, usuario, limite=4):
+def visualizacoes(repo, usuario, limite=MAX_VISUALIZACOES):
+    """Todas as entradas (uma por vídeo e dia), mais recentes primeiro."""
     return sorted(repo.visualizacoes(usuario), key=lambda v: v.assistido_em, reverse=True)[:limite]
+
+
+def recentes(repo, usuario, limite=4):
+    """Um item por vídeo (a entrada mais recente), mais recentes primeiro."""
+    vistos, saida = set(), []
+    for v in visualizacoes(repo, usuario):
+        if v.find_id not in vistos:
+            vistos.add(v.find_id)
+            saida.append(v)
+    return saida[:limite]
 
 
 def limpar_historico(repo, usuario):
@@ -127,7 +145,8 @@ def resumo_tempo(repo, usuario, agora, dados=None):
         "todayMinutes": hoje,
         "weekUsage": semana,
         "averageMinutes": round(sum(d["minutes"] for d in semana) / 7),
-        "balancedDays": sum(1 for d in semana if d["minutes"] < limite),
+        # Selo: só dias com uso e abaixo do limite (dia sem uso não conta).
+        "balancedDays": sum(1 for d in semana if 0 < d["minutes"] < limite),
         "dailyLimit": limite,
         **estado_limite(hoje, limite),
     }
@@ -180,12 +199,16 @@ def peso_visualizacao(segundos, duracao):
 
 
 def _pontos(visualizacoes, videos):
-    pontos = {}
+    # O peso vale por vídeo: soma os segundos dos vários dias antes de pesar.
+    por_video = {}
     for v in visualizacoes:
-        video = videos.get(v.find_id)
+        por_video[v.find_id] = por_video.get(v.find_id, 0) + v.segundos
+    pontos = {}
+    for find_id, segundos in por_video.items():
+        video = videos.get(find_id)
         if video is not None:
             categoria = video["categoria"]
-            pontos[categoria] = pontos.get(categoria, 0) + peso_visualizacao(v.segundos, video["duracao_segundos"])
+            pontos[categoria] = pontos.get(categoria, 0) + peso_visualizacao(segundos, video["duracao_segundos"])
     return pontos
 
 
@@ -247,7 +270,7 @@ def salvar_posicao(repo, dados, usuario, video_id, segundos, agora):
 # --- consumidor de mensagens ---
 
 def ao_registrar_reproducao(sessao, mensagem, outbox=None):
-    """ReproducaoRegistrada (Vídeos): soma à visualização do vídeo, como a rota do front."""
+    """ReproducaoRegistrada (Vídeos): soma à visualização do vídeo no dia, como a rota do front."""
     c = mensagem.conteudo
     assistido_em = int(ler_instante(c["iniciada_em"]).timestamp() * 1000)
     registrar_visualizacao(RepositorioNaSessao(sessao), c["usuario_id"], c["video_id"],

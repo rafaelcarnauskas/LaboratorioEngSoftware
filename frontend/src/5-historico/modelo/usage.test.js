@@ -255,14 +255,20 @@ describe('Property 27: Estado do limite é uma dicotomia com minutos restantes c
 
 // --- Property 28 ------------------------------------------------------------
 
-describe('Property 28: Selo de bem-estar conta os dias estritamente abaixo do limite', () => {
+describe('Property 28: Selo de bem-estar conta os dias com uso estritamente abaixo do limite', () => {
+  it('não conta dia sem uso: semana vazia dá zero', () => {
+    const week = Array.from({ length: 7 }, (_, index) => ({ minutes: 0, current: index === 6 }))
+    expect(wellnessDays(week, 60)).toBe(0)
+    expect(wellnessDays(week.map((day, index) => (index === 2 ? { ...day, minutes: 10 } : day)), 60)).toBe(1)
+  })
+
   // **Validates: Requirements 8.14**
-  it('conta os dias com minutos estritamente abaixo do limite, entre 0 e 7', () => {
+  it('conta os dias com uso e minutos estritamente abaixo do limite, entre 0 e 7', () => {
     fc.assert(
       fc.property(weekArb, limitArb, (week, limit) => {
         const count = wellnessDays(week, limit)
 
-        expect(count).toBe(week.filter((day) => day.minutes < limit).length)
+        expect(count).toBe(week.filter((day) => day.minutes > 0 && day.minutes < limit).length)
         expect(count).toBeGreaterThanOrEqual(0)
         expect(count).toBeLessThanOrEqual(7)
       }),

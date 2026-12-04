@@ -32,7 +32,6 @@ import {
   restoreSession,
 } from '../1-autenticacao/orquestrador'
 import { findCommunity, partitionCommunities } from '../2-comunidades/modelo/communities'
-import { participarNaComunidade } from '../2-comunidades/servico'
 import { hydrate, limparMinhasAvaliacoes } from '../3-videos/modelo/findsIndex'
 import { carregarCatalogo } from './catalogo'
 import { armazem } from '../3-videos/modelo/downloads'
@@ -70,7 +69,6 @@ function savedUser() {
 }
 
 function App() {
-  const session = getSession()
   const [isLoading, setIsLoading] = useState(true)
   // Link de redefinição (`?tela=redefinir-senha&token=...`), lido antes de
   // `parseUrl`, que descartaria essa `tela` desconhecida (16.1). O token fica só
@@ -96,50 +94,38 @@ function App() {
   // Aba de onde a Tela_Comunidade foi aberta: o controle de retorno
   // volta para ela sem tocar no histórico do navegador.
   const [communityOrigin, setCommunityOrigin] = useState('Home')
-  const [communityApiError, setCommunityApiError] = useState('')
-  const { lists, updateLists, storageError } = useLists(session?.user?.email)
+  // Catálogo de vídeos e comunidades da API, carregado uma vez depois do login
+  // (app/catalogo.js). `versao` muda quando o catálogo é trocado, para refazer
+  // os cálculos que dependem dele. Nos testes fica o catálogo de exemplo.
+  const [catalogo, setCatalogo] = useState(() => ({
+    status: import.meta.env.MODE === 'test' ? 'pronto' : 'pendente',
+    versao: 0,
+  }))
+  // Os dados locais são separados por usuário: cada hook lê e grava a chave de
+  // quem está logado e recarrega quando a conta muda.
+  const usuarioId = user?.id
+  const { lists, updateLists, storageError } = useLists(usuarioId)
   const { videos: videoCatalog } = useVideoCatalog()
   const {
     memberships,
     joinCommunity,
     leaveCommunity,
     storageError: communityStorageError,
-  } = useCommunities()
+    syncError: communitySyncError,
+  } = useCommunities(usuarioId, catalogo.versao)
   const {
     nichesFor,
     toggleNiche,
     clearNiches,
     storageError: nicheStorageError,
-  } = useCommunityNiches()
+  } = useCommunityNiches(usuarioId)
   const {
     events,
     recordView,
     clearHistory,
     storageError: historyStorageError,
-  } = useHistory(session?.user?.email)
-  const myTime = useMyTime(session?.user?.email)
-  // Perfis seguidos e finds salvos no Finds. Por enquanto só em memória: a
-  // persistência entra quando o Model tiver um serviço para isso.
-  const [followedAuthors, setFollowedAuthors] = useState([])
-  const [savedFindIds, setSavedFindIds] = useState([])
-  const toggleIn = (setter) => (value) =>
-    setter((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]))
-  const toggleFollow = toggleIn(setFollowedAuthors)
-  const toggleSave = toggleIn(setSavedFindIds)
-
-  const handleJoinCommunity = async (communityId) => {
-    try {
-      await participarNaComunidade(communityId)
-      setCommunityApiError('')
-      // A resposta do backend confirma a entrada; o hook atualiza a visão local.
-      joinCommunity(communityId)
-    } catch (error) {
-      setCommunityApiError(error.message)
-      // O modo local continua disponível para desenvolvimento quando a API
-      // ainda não foi iniciada; o erro permanece visível na tela.
-      joinCommunity(communityId)
-    }
-  }
+  } = useHistory(usuarioId)
+  const myTime = useMyTime(usuarioId)
 
   // `useWatchTracking` em Finds guarda `onFindWatched` nas dependências dos
   // próprios efeitos: uma identidade nova a cada render contabilizaria a mesma
@@ -152,13 +138,7 @@ function App() {
     recordViewRef.current(findId, seconds, undefined, opcoes)
   }, [])
 
-  // Catálogo de vídeos e comunidades da API, carregado uma vez depois do login
-  // (app/catalogo.js). `versao` muda quando o catálogo é trocado, para refazer
-  // os cálculos que dependem dele. Nos testes fica o catálogo de exemplo.
-  const [catalogo, setCatalogo] = useState(() => ({
-    status: import.meta.env.MODE === 'test' ? 'pronto' : 'pendente',
-    versao: 0,
-  }))
+  // Carga do catálogo (estado declarado no topo, antes dos hooks que dependem dele).
   useEffect(() => {
     if (!user || catalogo.status !== 'pendente') return undefined
     let ativo = true
@@ -482,12 +462,12 @@ function App() {
         onFindWatched={handleFindWatched}
         onGoHome={goHome}
         memberships={memberships}
-        onJoinCommunity={handleJoinCommunity}
+        onJoinCommunity={joinCommunity}
         onLeaveCommunity={leaveCommunity}
-        followedAuthors={followedAuthors}
-        onToggleFollow={toggleFollow}
-        savedFindIds={savedFindIds}
-        onToggleSave={toggleSave}
+        communityError={communitySyncError}
+        onOpenCommunity={openCommunity}
+        lists={lists}
+        onListsChange={updateLists}
       />
       </>
     )
@@ -520,9 +500,9 @@ function App() {
           onOpenFind={(findId) => openFinds(activeCommunity.id, findId)}
           onBack={leaveCommunityDetail}
           isJoined={memberships.some((membership) => membership.id === activeCommunity.id)}
-          onJoin={handleJoinCommunity}
+          onJoin={joinCommunity}
           onLeave={leaveCommunity}
-          storageError={communityApiError || nicheStorageError}
+          storageError={communitySyncError || nicheStorageError}
         />
       )
     }
@@ -532,7 +512,7 @@ function App() {
       case 'History': return <History events={events} onClearHistory={clearHistory} onOpenFind={openFinds} onOpenCommunity={openCommunity} />
       case 'Profile': return <Profile path={profilePath} onNavigate={navigateProfile} onSignOut={handleSignOut} events={events} clearHistory={clearHistory} myTime={myTime} onCatalogoMudou={recarregarCatalogo} />
       case 'Search': return <SearchView videos={videoCatalog} lists={lists} onListsChange={updateLists} storageError={storageError} onOpenFind={openFinds} />
-      case 'Community': return <CommunityView memberships={memberships} onJoin={handleJoinCommunity} onLeave={leaveCommunity} onOpenCommunity={(communityId) => openCommunity(communityId)} storageError={communityApiError || communityStorageError} />
+      case 'Community': return <CommunityView memberships={memberships} onJoin={joinCommunity} onLeave={leaveCommunity} onOpenCommunity={(communityId) => openCommunity(communityId)} storageError={communitySyncError || communityStorageError} />
       case 'Lists': return <ListsView lists={lists} onListsChange={updateLists} availableVideos={videoCatalog} storageError={storageError} onOpenFind={openFinds} />
       default: return renderHome()
     }
@@ -564,9 +544,6 @@ function App() {
             <img className="top-bar-logo" src={logoMark} alt="" width="30" height="30" />
             <span>CHOOSEN</span>
           </div>
-          <button className="notification-button" type="button" aria-label="Notificações">
-            <Icone nome="sino" tamanho={18} />
-          </button>
         </header>
         {/* Histórico e preferências de tempo não têm tela dona do próprio erro,
             então as falhas de armazenamento aparecem aqui, no mesmo padrão

@@ -5,13 +5,13 @@ import CategoriasPreferidas from './CategoriasPreferidas'
 
 // Fallback para qualquer montagem sem as props (`App.jsx` repassa o `useMyTime`):
 // a tela renderiza com os padrões do Servico_Tempo_Uso e os controles ficam
-// inertes, sem quebrar em runtime.
+// inertes, sem quebrar em runtime. Os lembretes continuam nas preferências, mas
+// a tela não os mostra: nada os dispara ainda.
 const noop = () => {}
 const fallbackMyTime = {
   settings: { dailyLimit: 60, reminders: { bedtime: true, screenTime: true, weekly: false } },
   storageError: '',
   setDailyLimit: noop,
-  toggleReminder: noop,
 }
 
 function limitLabel(minutes) {
@@ -25,9 +25,7 @@ function limitLabel(minutes) {
 function MyTimeView({ events = [], myTime = fallbackMyTime, onBack }) {
   const settings = myTime?.settings ?? fallbackMyTime.settings
   const usageLimit = settings.dailyLimit
-  const reminders = settings.reminders ?? fallbackMyTime.settings.reminders
   const onUsageLimitChange = myTime?.setDailyLimit ?? noop
-  const onToggleReminder = myTime?.toggleReminder ?? noop
 
   // O relógio é lido uma única vez, na montagem: o resumo recebe `now` como
   // argumento e o gráfico fica estável entre re-renderizações.
@@ -66,16 +64,10 @@ function MyTimeView({ events = [], myTime = fallbackMyTime, onBack }) {
           </section>
           <section className="time-card usage-limit-card">
             <h2>Limite diário de uso</h2>
-            <p>Escolha um limite diário de tempo de tela. Enviaremos um alerta quando você alcançar esse valor.</p>
+            <p>Escolha um limite diário de tempo de tela.</p>
             <div className="usage-limit-options" aria-label="Limite diário de uso">
               {limitOptions.map((minutes) => <button className={usageLimit === minutes ? 'is-selected' : ''} key={minutes} type="button" onClick={() => onUsageLimitChange(minutes)} aria-pressed={usageLimit === minutes}>{limitLabel(minutes)}</button>)}
             </div>
-          </section>
-          <section className="time-card reminder-card">
-            <h2>Preferências de alerta e lembretes</h2>
-            <ReminderRow title="Lembrete de hora de dormir" description="Lembre-me de desacelerar 15 minutos antes da hora de dormir definida (22:30)." enabled={reminders.bedtime} onToggle={() => onToggleReminder('bedtime')} />
-            <ReminderRow title="Alertas de tempo de tela" description="Receba uma notificação na hora em que o limite diário de uso for atingido." enabled={reminders.screenTime} onToggle={() => onToggleReminder('screenTime')} />
-            <ReminderRow title="Relatório semanal de resumo" description="Receba um alerta semanal com suas tendências de tempo de tela e suas conquistas." enabled={reminders.weekly} onToggle={() => onToggleReminder('weekly')} isLast />
           </section>
         </div>
         <div className="my-time-column my-time-column--side">
@@ -86,18 +78,9 @@ function MyTimeView({ events = [], myTime = fallbackMyTime, onBack }) {
             </div>
           </section>
           {apiAtiva && <CategoriasPreferidas />}
-          <section className="time-card rewards-card"><h2>Recompensas de bem-estar digital</h2><div className="reward-content"><div className="reward-badge" aria-hidden="true">✦</div><div><strong>Selo Equilíbrio nos Estudos</strong><p>Você ficou dentro do seu limite em {balancedDays} dos últimos 7 dias. Excelente trabalho mantendo o foco!</p></div></div></section>
+          <section className="time-card rewards-card"><h2>Recompensas de bem-estar digital</h2><div className="reward-content"><div className="reward-badge" aria-hidden="true">✦</div><div><strong>Selo Equilíbrio nos Estudos</strong><p>{balancedDays > 0 ? `Você ficou dentro do seu limite em ${balancedDays} dos últimos 7 dias. Excelente trabalho mantendo o foco!` : 'Assista a alguns vídeos dentro do seu limite para ganhar o selo.'}</p></div></div></section>
         </div>
       </div>
-    </div>
-  )
-}
-
-function ReminderRow({ title, description, enabled, onToggle, isLast = false }) {
-  return (
-    <div className={`reminder-row${isLast ? ' reminder-row--last' : ''}`}>
-      <div><strong>{title}</strong><p>{description}</p></div>
-      <button className={`time-toggle${enabled ? ' is-enabled' : ''}`} type="button" role="switch" aria-checked={enabled} aria-label={`${title}: ${enabled ? 'ativado' : 'desativado'}`} onClick={onToggle}><span /></button>
     </div>
   )
 }

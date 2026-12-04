@@ -123,6 +123,18 @@ class ServicoComunidades:
             self._registrar_membros(sessao, MEMBRO_SAIU, comunidade_id, usuario_id)
             return True
 
+    def quantidade_membros(self, comunidade_id: str) -> int:
+        with self._fabrica() as sessao:
+            return _quantidade_membros(sessao, comunidade_id)
+
+    def participacoes_do_usuario(self, usuario_id: str) -> list[Participacao]:
+        """Participações do usuário, da mais antiga para a mais recente."""
+        with self._fabrica() as sessao:
+            return list(sessao.scalars(
+                select(Participacao).where(Participacao.usuario_id == usuario_id)
+                .order_by(Participacao.entrou_em, Participacao.comunidade_id)
+            ))
+
     def usuario_participa(self, comunidade_id: str, usuario_id: str) -> bool:
         with self._fabrica() as sessao:
             if sessao.get(ComunidadeTabela, comunidade_id) is None:

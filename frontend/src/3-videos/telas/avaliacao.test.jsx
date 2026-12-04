@@ -88,6 +88,71 @@ describe('AvaliacaoEstrelas', () => {
   })
 })
 
+describe('AvaliacaoEstrelas: otimista', () => {
+  const adiado = () => {
+    let resolve
+    const promise = new Promise((res) => { resolve = res })
+    return { promise, resolve }
+  }
+  const marcadas = () => screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true')
+    .map((r) => r.getAttribute('aria-label'))
+
+  it('a estrela acende na hora com a média recalculada e volta atrás em erro', async () => {
+    const resposta = adiado()
+    mockarRotas({ [PUT]: () => resposta.promise })
+    const user = userEvent.setup()
+    render(<AvaliacaoEstrelas videoId="sports-1" media={2} total={1} />)
+
+    await user.click(screen.getByRole('radio', { name: '4 estrelas' }))
+    expect(marcadas()).toEqual(['4 estrelas'])
+    expect(screen.getByTestId('avaliacao-resumo').textContent).toBe('3,0 · 2 avaliações')
+
+    resposta.resolve([500, { detail: 'erro' }])
+    expect(await screen.findByText('Não foi possível salvar sua avaliação.')).toBeTruthy()
+    expect(marcadas()).toEqual([])
+    expect(screen.getByTestId('avaliacao-resumo').textContent).toBe('2,0 · 1 avaliação')
+  })
+
+  it('"Remover avaliação" some na hora e volta em erro', async () => {
+    const resposta = adiado()
+    mockarRotas({ [DELETE]: () => resposta.promise })
+    const user = userEvent.setup()
+    render(<AvaliacaoEstrelas videoId="sports-1" media={5} total={1} minha={5} />)
+
+    await user.click(screen.getByRole('button', { name: 'Remover avaliação' }))
+    expect(marcadas()).toEqual([])
+    expect(screen.getByTestId('avaliacao-resumo').textContent).toBe('Sem avaliações')
+
+    resposta.resolve([500, {}])
+    expect(await screen.findByText('Não foi possível salvar sua avaliação.')).toBeTruthy()
+    expect(marcadas()).toEqual(['5 estrelas'])
+    expect(screen.getByTestId('avaliacao-resumo').textContent).toBe('5,0 · 1 avaliação')
+  })
+
+  it('clique durante o envio: a última escolha vence e a resposta antiga não a sobrescreve', async () => {
+    const respostas = [adiado(), adiado()]
+    const fetchMock = mockarRotas({ [PUT]: () => respostas[chamadasDe(fetchMock, PUT).length - 1].promise })
+    const user = userEvent.setup()
+    render(<AvaliacaoEstrelas videoId="sports-1" />)
+
+    await user.click(screen.getByRole('radio', { name: '3 estrelas' }))
+    await user.click(screen.getByRole('radio', { name: '5 estrelas' }))
+    expect(marcadas()).toEqual(['5 estrelas'])
+    // Um envio por vez: o 5 espera o 3 terminar.
+    expect(chamadasDe(fetchMock, PUT)).toHaveLength(1)
+
+    respostas[0].resolve([200, video({ mediaAvaliacao: 3, totalAvaliacoes: 1, minhaAvaliacao: 3 })])
+    await waitFor(() => expect(chamadasDe(fetchMock, PUT)).toHaveLength(2))
+    expect(chamadasDe(fetchMock, PUT).map((c) => c.body.nota)).toEqual([3, 5])
+    expect(marcadas()).toEqual(['5 estrelas'])
+
+    respostas[1].resolve([200, video({ mediaAvaliacao: 5, totalAvaliacoes: 1, minhaAvaliacao: 5 })])
+    await waitFor(() => expect(screen.getByRole('radiogroup').getAttribute('aria-busy')).toBe('false'))
+    expect(marcadas()).toEqual(['5 estrelas'])
+    expect(screen.getByTestId('avaliacao-resumo').textContent).toBe('5,0 · 1 avaliação')
+  })
+})
+
 describe('MinhasAvaliacoes', () => {
   const ROTA = 'GET /api/v1/videos/avaliacoes/minhas'
 

@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { apiAtiva, buscarVideos } from '../servico'
 import { presentVideo, videoCatalog } from './videoCatalog'
 
-// Catálogo usado por Busca e Listas: começa com a cópia local e é trocado pelo
-// do Serviço de Busca assim que o back responde.
+// Catálogo usado por Busca e Listas. Com o back, começa vazio e recebe o do
+// Serviço de Busca: os exemplos locais não existem no Finds e não abririam.
+// Sem back (testes), usa a cópia local.
 export default function useVideoCatalog() {
-  const [videos, setVideos] = useState(videoCatalog)
+  const [videos, setVideos] = useState(() => (apiAtiva ? [] : videoCatalog))
   const [fromApi, setFromApi] = useState(false)
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export default function useVideoCatalog() {
         setVideos(resultado.map(presentVideo))
         setFromApi(true)
       })
-      .catch(() => { /* sem back: segue com a cópia local */ })
+      .catch(() => { /* back fora do ar: segue vazio, sem exemplos falsos */ })
     return () => { ativo = false }
   }, [])
 

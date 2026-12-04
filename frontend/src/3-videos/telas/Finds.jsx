@@ -4,21 +4,20 @@ import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../o
 import { aplicarAvaliacao, aplicarInteracao } from '../modelo/findsIndex'
 import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import PlayerVideo from './PlayerVideo'
-import { resolveCategory } from '../../4-busca-listas/orquestrador'
+import { resolveCategory, SaveVideoDialog } from '../../4-busca-listas/orquestrador'
 import Icone from '../../app/Icone'
 import { getSession } from '../../1-autenticacao/modelo/session.js'
 import { comentarVideo, comentariosNaApi, curtirVideo, descurtirVideo, listarComentarios } from '../servico'
 import logoMark from '../../assets/finds/icons/logo-mark.svg'
 import './Finds.css'
 
-const currentUser = { username: 'mendesvictor', name: 'Victor Grandolfo Mendes' }
 // Quem está logado (o autor dos comentários publicados agora).
-const meuUsername = () => getSession()?.user?.username || currentUser.username
+const meuUsername = () => getSession()?.user?.username || 'você'
 
 const EMOJIS = ['😀', '😂', '😍', '🥰', '😮', '😢', '👏', '🙌', '🔥', '❤️', '💪', '🏀', '🥋', '🐶', '🐱', '🎉']
 
-// Placeholder: os botões já são clicáveis, as funções entram nos próximos passos.
-function handleNotImplemented() {}
+// Identificador dos comentários que ainda esperam o servidor.
+let proximoPendente = 0
 
 function formatCount(count) {
   return count.toLocaleString('pt-BR')
@@ -38,13 +37,11 @@ function FindPost({
   isJoined,
   onJoinCommunity,
   onLeaveCommunity,
-  isFollowing,
-  onToggleFollow,
   isSaved,
-  onToggleSave,
+  onSave,
   onShare,
   ativo = false,
-  onReproduzido = handleNotImplemented,
+  onReproduzido = () => {},
 }) {
   const commentInputId = `comentario-${find.id}`
   const feedbackId = `feedback-${find.id}`
@@ -56,10 +53,10 @@ function FindPost({
 
   const [isCommentsOpen, setIsCommentsOpen] = useState(false)
   const [commentText, setCommentText] = useState('')
-  // `comments`: publicados agora (no topo); `anteriores`: os que já estavam no servidor.
+  // `comments`: publicados agora (no topo, `pendente` enquanto o servidor não
+  // responde); `anteriores`: os que já estavam no servidor.
   const [comments, setComments] = useState([])
   const [anteriores, setAnteriores] = useState({ status: 'fechado', lista: [] })
-  const [publicando, setPublicando] = useState(false)
   const [emojisAbertos, setEmojisAbertos] = useState(false)
   const [feedback, setFeedback] = useState({ status: '', message: '' })
   // Números do servidor; mudam com a resposta de curtir/comentar.
@@ -123,25 +120,29 @@ function FindPost({
       setFeedback({ status: 'erro', message: 'Escreva um comentário antes de publicar.' })
       return
     }
-    if (publicando) return
 
-    if (comentariosNaApi) {
-      setPublicando(true)
-      try {
-        aplicarDoServidor(await comentarVideo(find.id, text))
-      } catch (erro) {
-        setFeedback({ status: 'erro', message: erro?.message || 'Não foi possível publicar o comentário.' })
-        return
-      } finally {
-        setPublicando(false)
-      }
-    } else {
+    // Otimista: entra no topo e o campo limpa na hora; dá para publicar outro em seguida.
+    const id = `novo-${++proximoPendente}`
+    setComments((atuais) => [{ id, author: meuUsername(), text, pendente: comentariosNaApi }, ...atuais])
+    setCommentText('')
+
+    if (!comentariosNaApi) {
       setContagem((atual) => ({ ...atual, comentarios: atual.comentarios + 1 }))
+      setFeedback({ status: 'sucesso', message: 'Comentário publicado.' })
+      return
     }
 
-    setComments((atuais) => [{ id: `novo-${Date.now()}`, author: meuUsername(), text }, ...atuais])
-    setCommentText('')
-    setFeedback({ status: 'sucesso', message: 'Comentário publicado.' })
+    setFeedback({ status: '', message: '' })
+    try {
+      aplicarDoServidor(await comentarVideo(find.id, text))
+      setComments((atuais) => atuais.map((comment) => (comment.id === id ? { ...comment, pendente: false } : comment)))
+      setFeedback({ status: 'sucesso', message: 'Comentário publicado.' })
+    } catch (erro) {
+      // Desfaz: tira o pendente e devolve o texto ao campo (sem apagar o que já foi digitado).
+      setComments((atuais) => atuais.filter((comment) => comment.id !== id))
+      setCommentText((atual) => (atual.trim() ? `${text} ${atual}` : text))
+      setFeedback({ status: 'erro', message: erro?.message || 'Não foi possível publicar o comentário.' })
+    }
   }
 
   function aplicarDoServidor(video) {
@@ -202,39 +203,20 @@ function FindPost({
         {find.midias?.length > 0 ? (
           <PlayerVideo find={find} ativo={ativo} onReproduzido={onReproduzido} />
         ) : (
-          <button
-            className="finds-video-media"
-            type="button"
-            onClick={handleNotImplemented}
-            aria-label={`Reproduzir vídeo: ${find.caption}`}
-          >
+          // Sem arquivo de vídeo: só a capa, sem ação (a legenda logo abaixo a descreve).
+          <div className="finds-video-media">
             {/* Fundo desfocado preenche o quadro vertical sem cortar a imagem. */}
             <img className="finds-video-backdrop" src={find.image} alt="" />
             <img className="finds-video-image" src={find.image} alt="" />
-          </button>
+          </div>
         )}
 
         <div className="finds-video-overlay">
           <div className="finds-video-author">
-            <button
-              className="finds-profile-link"
-              type="button"
-              onClick={handleNotImplemented}
-              aria-label={`Ver perfil de @${find.author}`}
-            >
+            <span className="finds-author">
               <img className="finds-avatar" src={find.avatar} alt="" width="32" height="32" />
               <span className="finds-post-author">@{find.author}</span>
-            </button>
-            <button
-              className={`finds-follow${isFollowing ? ' finds-follow--following' : ''}`}
-              type="button"
-              onClick={() => onToggleFollow(find.author)}
-              aria-pressed={isFollowing}
-              aria-label={isFollowing ? `Deixar de seguir @${find.author}` : `Seguir @${find.author}`}
-              data-testid="acao-seguir"
-            >
-              {isFollowing ? 'Seguindo ✓' : 'Seguir +'}
-            </button>
+            </span>
             {community && (
               // Sem role="status"/"alert" aqui: os testes do Finds procuram
               // essas live regions dentro do post para ler o feedback de
@@ -319,12 +301,14 @@ function FindPost({
         >
           <Icone nome="compartilhar" tamanho={22} />
         </button>
+        {/* Abre o "Salvar em listas"; marcado quando o vídeo está em alguma lista. */}
         <button
           className={`finds-action${isSaved ? ' finds-action--saved' : ''}`}
           type="button"
-          onClick={() => onToggleSave(find.id)}
-          aria-label={isSaved ? 'Remover dos salvos' : 'Salvar'}
+          onClick={() => onSave(find)}
+          aria-label="Salvar em listas"
           aria-pressed={isSaved}
+          aria-haspopup="dialog"
           data-testid="acao-salvar"
         >
           <Icone nome="marcador" tamanho={22} />
@@ -365,9 +349,11 @@ function FindPost({
             {comments.length + anteriores.lista.length > 0 && (
               <ul className="finds-comments" data-testid="lista-comentarios">
                 {[...comments, ...anteriores.lista].map((comment) => (
-                  <li key={comment.id}>
+                  <li key={comment.id} className={comment.pendente ? 'finds-comment--pendente' : undefined} aria-busy={comment.pendente || undefined}>
                     <span className="finds-comment-author">{comment.author}</span> {comment.text}
                     {comment.postedAt && <small className="finds-comment-time">{comment.postedAt}</small>}
+                    {/* Sem role="status": o feedback do post é a única live region dele. */}
+                    {comment.pendente && <small className="finds-comment-pendente" data-testid="comentario-pendente">Enviando…</small>}
                   </li>
                 ))}
               </ul>
@@ -417,9 +403,8 @@ function FindPost({
                 className={`finds-comment-submit${commentText.trim() ? '' : ' finds-comment-submit--idle'}`}
                 type="submit"
                 data-testid="acao-principal"
-                disabled={publicando}
               >
-                {publicando ? 'Publicando…' : 'Publicar'}
+                Publicar
               </button>
             </form>
           </div>
@@ -539,15 +524,17 @@ function Finds({
   communityId = null,
   niches = [],
   initialFindId = null,
-  onFindWatched = handleNotImplemented,
+  onFindWatched = () => {},
   onGoHome,
   memberships = [],
-  onJoinCommunity = handleNotImplemented,
-  onLeaveCommunity = handleNotImplemented,
-  followedAuthors = [],
-  onToggleFollow = handleNotImplemented,
-  savedFindIds = [],
-  onToggleSave = handleNotImplemented,
+  onJoinCommunity = () => {},
+  onLeaveCommunity = () => {},
+  onOpenCommunity = () => {},
+  // Falha ao entrar/sair de uma comunidade (a mudança otimista já foi desfeita).
+  communityError = '',
+  // Listas do usuário (mesmo contrato do SearchView): o "Salvar" grava nelas.
+  lists = [],
+  onListsChange = () => {},
 }) {
   // Seletor único: categoria, comunidade e nichos em conjunção.
   // `niches` vazio significa "todos" os nichos da comunidade.
@@ -582,8 +569,9 @@ function Finds({
         : 'Nenhum vídeo encontrado.'
 
   const joinedIds = new Set(memberships.map((membership) => membership.id))
-  const followed = new Set(followedAuthors)
-  const saved = new Set(savedFindIds)
+  const saved = new Set(lists.flatMap((list) => list.videoIds))
+  // Vídeo com o diálogo "Salvar em listas" aberto ({ id, title }).
+  const [savingVideo, setSavingVideo] = useState(null)
   const relatedCommunities = useMemo(
     () => relatedTo(visibleFinds, { community, category }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -709,10 +697,8 @@ function Finds({
               isJoined={joinedIds.has(find.communityId)}
               onJoinCommunity={onJoinCommunity}
               onLeaveCommunity={onLeaveCommunity}
-              isFollowing={followed.has(find.author)}
-              onToggleFollow={onToggleFollow}
               isSaved={saved.has(find.id)}
-              onToggleSave={onToggleSave}
+              onSave={() => setSavingVideo({ id: find.id, title: find.title || find.caption })}
               onShare={handleShare}
               ativo={focusedId === find.id}
               onReproduzido={somarReproduzido}
@@ -721,7 +707,17 @@ function Finds({
         )}
       </main>
 
-      <p className="finds-notice" role="status" data-testid="aviso-finds">{notice}</p>
+      <p className="finds-notice" role="status" data-testid="aviso-finds">{communityError || notice}</p>
+
+      {savingVideo && (
+        <SaveVideoDialog
+          video={savingVideo}
+          lists={lists}
+          onListsChange={onListsChange}
+          onSaved={(aviso) => { setNotice(aviso); setSavingVideo(null) }}
+          onClose={() => setSavingVideo(null)}
+        />
+      )}
 
       <aside className="finds-side">
         <section className="finds-community-suggestions" aria-labelledby="related-communities-title">
@@ -737,16 +733,12 @@ function Finds({
                 return (
                 <li key={candidate.id}>
                   <article className={`finds-community-card finds-community-card--${candidate.tone}`}>
+                  {/* O card abre a comunidade; participar é o botão separado abaixo. */}
                   <button
                     className="finds-community-card-main"
                     type="button"
-                    onClick={() => (isJoined ? onLeaveCommunity(candidate.id) : onJoinCommunity(candidate.id))}
-                    aria-pressed={isJoined}
-                    aria-label={
-                      isJoined
-                        ? `Sair da comunidade ${candidate.name}`
-                        : `Entrar na comunidade ${candidate.name}`
-                    }
+                    onClick={() => onOpenCommunity(candidate.id)}
+                    aria-label={`Abrir a comunidade ${candidate.name}`}
                   >
                     <span className="finds-community-card-icon" aria-hidden="true">{candidate.icon}</span>
                     <span className="finds-community-card-copy">
@@ -755,9 +747,15 @@ function Finds({
                       <small>{candidate.memberCount.toLocaleString('pt-BR')} membros</small>
                     </span>
                   </button>
-                  <span className={`finds-community-membership${isJoined ? ' finds-community-membership--joined' : ''}`}>
-                    {isJoined ? 'Participando' : 'Entrar'}
-                  </span>
+                  <button
+                    className={`finds-community-membership${isJoined ? ' finds-community-membership--joined' : ''}`}
+                    type="button"
+                    onClick={() => (isJoined ? onLeaveCommunity(candidate.id) : onJoinCommunity(candidate.id))}
+                    aria-pressed={isJoined}
+                    aria-label={`Participar de ${candidate.name}`}
+                  >
+                    {isJoined ? 'Participando' : 'Participar'}
+                  </button>
                   </article>
                 </li>
                 )

@@ -5,10 +5,13 @@
 // O estado é um mapa `communityId -> nicheId[]`. Filtro vazio é representado
 // pela AUSÊNCIA da chave, não por um array vazio: uma só representação para
 // "sem filtro", o que torna `clearNiches` idempotente por construção.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { communities } from './communities'
 
-const storageKey = 'choosen.communityNiches.v1'
+const legacyKey = 'choosen.communityNiches.v1'
+const keyFor = (dono) => `${legacyKey}.${dono}`
+
+const donoDe = (usuarioId) => (usuarioId === undefined || usuarioId === null || usuarioId === '' ? null : String(usuarioId))
 
 function withoutCommunity(map, communityId) {
   return Object.fromEntries(Object.entries(map).filter(([id]) => id !== communityId))
@@ -50,34 +53,55 @@ function isValidNicheMap(value) {
   )
 }
 
-function loadNiches() {
+// Sem usuário: sem filtro e nada é lido nem gravado.
+function loadNiches(dono) {
+  if (dono === null) return { dono, nichesByCommunity: {}, storageError: '' }
   try {
-    const saved = localStorage.getItem(storageKey)
-    if (saved === null) return { nichesByCommunity: {}, storageError: '' }
+    const saved = localStorage.getItem(keyFor(dono))
+    if (saved === null) return { dono, nichesByCommunity: {}, storageError: '' }
 
     const parsed = JSON.parse(saved)
     if (!isValidNicheMap(parsed)) throw new Error('Invalid saved niche filters')
 
-    return { nichesByCommunity: sanitizeNicheMap(parsed), storageError: '' }
+    return { dono, nichesByCommunity: sanitizeNicheMap(parsed), storageError: '' }
   } catch {
     return {
+      dono,
       nichesByCommunity: {},
       storageError: 'Não foi possível carregar os filtros de nicho salvos. Suas alterações continuarão disponíveis nesta sessão.',
     }
   }
 }
 
-export default function useCommunityNiches() {
-  const [state, setState] = useState(loadNiches)
+export default function useCommunityNiches(usuarioId) {
+  const dono = donoDe(usuarioId)
+  const [saved, setState] = useState(() => loadNiches(dono))
+
+  // Troca de usuário (ou logout): recarrega da chave do novo dono já neste render.
+  let state = saved
+  if (saved.dono !== dono) {
+    state = loadNiches(dono)
+    setState(state)
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(legacyKey)
+    } catch {
+      // Sem acesso ao armazenamento: nada a apagar.
+    }
+  }, [])
 
   function write(nichesByCommunity) {
     let storageError = ''
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(nichesByCommunity))
-    } catch {
-      storageError = 'Seu navegador não conseguiu salvar estes filtros. Eles continuarão disponíveis nesta sessão.'
+    if (dono !== null) {
+      try {
+        localStorage.setItem(keyFor(dono), JSON.stringify(nichesByCommunity))
+      } catch {
+        storageError = 'Seu navegador não conseguiu salvar estes filtros. Eles continuarão disponíveis nesta sessão.'
+      }
     }
-    setState({ nichesByCommunity, storageError })
+    setState({ dono, nichesByCommunity, storageError })
   }
 
   function nichesFor(communityId) {
@@ -100,5 +124,11 @@ export default function useCommunityNiches() {
     write(withoutCommunity(state.nichesByCommunity, communityId))
   }
 
-  return { ...state, nichesFor, toggleNiche, clearNiches }
+  return {
+    nichesByCommunity: state.nichesByCommunity,
+    storageError: state.storageError,
+    nichesFor,
+    toggleNiche,
+    clearNiches,
+  }
 }

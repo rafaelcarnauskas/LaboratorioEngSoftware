@@ -238,14 +238,15 @@ describe('Property 30: Telas renderizam o Perfil_Publico e não vazam segredos',
               expect(avatar.textContent).toBe(perfil.name.trim().charAt(0).toUpperCase())
             }
 
-            // Botões de administração se e somente se os flags são verdadeiros (6.5).
+            // Botões de administração só para administrador do sistema: o back
+            // recusa (403) o administrador de comunidade ao salvar.
             const administrarComunidades = screen.queryByRole('button', {
               name: /Administrar comunidades/,
             })
             const administracaoSistema = screen.queryByRole('button', {
               name: /Administração do sistema/,
             })
-            expect(administrarComunidades !== null).toBe(perfil.isCommunityAdmin)
+            expect(administrarComunidades !== null).toBe(perfil.isSystemAdmin)
             expect(administracaoSistema !== null).toBe(perfil.isSystemAdmin)
           } finally {
             cleanup()

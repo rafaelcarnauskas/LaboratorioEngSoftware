@@ -1,6 +1,6 @@
 """Banco próprio ``choosen_historico`` (seção 4.5 do modelo de dados).
 
-``visualizacao`` (a visualização mais recente de cada vídeo por usuário) e
+``visualizacao`` (uma linha por usuário, vídeo e dia local, com a hora da última vez) e
 ``preferencia_tempo``, mais ``mensagem_enviada`` e ``mensagem_recebida``. As duas
 tabelas não se ligam por FK: são chaveadas pelo ``usuario_id``, referência lógica
 a ``usuario_publico``. É alimentado pela mensagem ReproducaoRegistrada e também
@@ -45,7 +45,9 @@ class VisualizacaoTabela(BaseHistorico):
     usuario_id: Mapped[str] = mapped_column(UUID, primary_key=True)  # ref. lógica usuario_publico
     video_id: Mapped[str] = mapped_column(String(80), primary_key=True)  # ref. lógica video_publico
     segundos_assistidos: Mapped[int] = mapped_column(Integer, nullable=False)
-    assistido_em: Mapped[datetime] = mapped_column(DataHoraTZ, nullable=False)
+    # Na chave (h0003): o mesmo vídeo tem uma linha por dia. O dia sai de ``servico.chave_dia``,
+    # que junta as visualizações do mesmo dia; dias diferentes têm instantes diferentes.
+    assistido_em: Mapped[datetime] = mapped_column(DataHoraTZ, primary_key=True)
 
 
 class PreferenciaTabela(BaseHistorico):
