@@ -9,7 +9,7 @@
 // o cabeçalho de `CommunityDetail` seria mais barato, mas o Requisito 1.5 é
 // sobre o card da Home, e é ele que precisa de cobertura.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import fc from 'fast-check'
 import App from '../app/App'
 import History from '../5-historico/telas/History'
@@ -128,6 +128,32 @@ describe('Cards de histórico', () => {
       { numRuns: RUNS },
     )
   }, PROPERTY_TIMEOUT_MS)
+
+  it('abre o vídeo de novo ao clicar no card da Tela_History', () => {
+    const find = finds[0]
+    const onOpenFind = vi.fn()
+    const { getByRole } = render(
+      <History events={[{ findId: find.id, watchedAt: Date.now(), seconds: 10 }]} onOpenFind={onOpenFind} />,
+    )
+
+    fireEvent.click(getByRole('button', { name: `Assistir ${find.title} novamente` }))
+
+    expect(onOpenFind).toHaveBeenCalledTimes(1)
+    expect(onOpenFind).toHaveBeenCalledWith(find.communityId, find.id)
+  })
+
+  it('o menu "•••" do card continua abrindo sem abrir o vídeo', () => {
+    const find = finds[0]
+    const onOpenFind = vi.fn()
+    const { getByRole } = render(
+      <History events={[{ findId: find.id, watchedAt: Date.now(), seconds: 10 }]} onOpenFind={onOpenFind} />,
+    )
+
+    fireEvent.click(getByRole('button', { name: `Mais opções de ${find.title}` }))
+
+    expect(getByRole('menu')).toBeDefined()
+    expect(onOpenFind).not.toHaveBeenCalled()
+  })
 
   // ** Card de histórico expõe título, autor e hora em `HH:MM`**
 
