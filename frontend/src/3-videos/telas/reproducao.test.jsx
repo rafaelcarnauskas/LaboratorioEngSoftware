@@ -200,6 +200,44 @@ describe('PlayerVideo: rede', () => {
   })
 })
 
+describe('PlayerVideo: começa sozinho', () => {
+  it('o vídeo clicado toca assim que tem arquivo, uma vez só', async () => {
+    let medir
+    videos.medirBanda.mockReturnValue(new Promise((resolve) => { medir = resolve }))
+    const { rerender } = render(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
+    const video = screen.getByTestId('player')
+    controlarVideo(video)
+    expect(video.play).not.toHaveBeenCalled() // ainda medindo: sem arquivo
+    await act(async () => { medir(10) })
+    expect(video.getAttribute('src')).toBe('http://api/v1/720')
+    expect(video.play).toHaveBeenCalledTimes(1)
+
+    // Rolar para longe e voltar não recomeça.
+    rerender(<PlayerVideo find={find} ativo={false} autoplay onReproduzido={() => {}} />)
+    rerender(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
+    expect(video.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('se o navegador barra o som, toca sem som', async () => {
+    localStorage.setItem(CHAVE_QUALIDADE, '360')
+    const { rerender } = render(<PlayerVideo find={find} ativo={false} autoplay onReproduzido={() => {}} />)
+    const video = screen.getByTestId('player')
+    controlarVideo(video)
+    video.play.mockImplementationOnce(() => Promise.reject(new DOMException('sem gesto', 'NotAllowedError')))
+    rerender(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(2))
+    expect(video.muted).toBe(true)
+  })
+
+  it('sem autoplay (vídeo só rolado até a tela) não toca sozinho', async () => {
+    render(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+    const video = screen.getByTestId('player')
+    controlarVideo(video)
+    await waitFor(() => expect(video.getAttribute('src')).toBe('http://api/v1/720'))
+    expect(video.play).not.toHaveBeenCalled()
+  })
+})
+
 describe('PlayerVideo: baixar', () => {
   it('Baixar guarda o 360p do usuário; em foco, um vídeo já baixado aparece como Baixado', async () => {
     let terminar
