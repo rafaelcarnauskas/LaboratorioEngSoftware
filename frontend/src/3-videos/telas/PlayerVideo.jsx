@@ -26,7 +26,7 @@ function gravarPreferencia(valor) {
 }
 
 // Player do Finds: qualidade pela banda (ou manual), tempo reproduzido e "continuar de onde parou".
-export default function PlayerVideo({ find, ativo, onReproduzido }) {
+export default function PlayerVideo({ find, ativo, autoplay = false, onReproduzido }) {
   const videoRef = useRef(null)
   const disponiveis = find.midias.map((m) => m.q)
   const [manual, setManual] = useState(lerPreferencia)
@@ -106,6 +106,21 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
   }
   const salvarRef = useRef(salvar)
   useEffect(() => { salvarRef.current = salvar })
+
+  // Vídeo aberto por um clique: toca sozinho assim que estiver em foco e com arquivo
+  // (no Auto, depois da medição de banda). Uma vez só: rolar para longe e voltar não
+  // recomeça. Se o navegador barrar o som (página aberta direto pelo link, sem clique),
+  // tenta de novo sem som; a pessoa liga o som nos controles.
+  const autoTocou = useRef(false)
+  useEffect(() => {
+    const video = videoRef.current
+    if (!autoplay || !ativo || !src || !video || autoTocou.current) return
+    autoTocou.current = true
+    video.play()?.catch?.(() => {
+      video.muted = true
+      video.play()?.catch?.(() => {})
+    })
+  }, [autoplay, ativo, src])
 
   // Fora de foco: pausa (o pause salva). Sair da tela/página: salva com keepalive.
   useEffect(() => {
