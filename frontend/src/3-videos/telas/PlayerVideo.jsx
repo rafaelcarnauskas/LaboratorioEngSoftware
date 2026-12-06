@@ -8,6 +8,7 @@ import {
 import { apiAtiva, carregarPosicao, salvarPosicao } from '../../5-historico/servico'
 
 const SALVAR_A_CADA_MS = 10_000
+const AVISO_RETORNO_MS = 8_000
 
 // Toca; se o navegador barrar o som (sem clique antes na página), toca mudo.
 // Resolve quando começou a tocar (ou desistiu).
@@ -45,6 +46,8 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
   // O autoplay espera a consulta da posição salva (para já começar de onde parou).
   const [posicaoPronta, setPosicaoPronta] = useState(!apiAtiva)
   const [ofertaFechada, setOfertaFechada] = useState(false)
+  // Aviso de retorno: o autoplay já continuou deste ponto (segundos); some sozinho.
+  const [retomadoDe, setRetomadoDe] = useState(null)
   const oferta = !ofertaFechada && posicaoSalva !== null && deveOferecerRetomada(posicaoSalva, find.duration)
     ? posicaoSalva : null
   const reproducao = useRef({ ultimo: null, total: 0 })
@@ -134,13 +137,32 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
     const video = videoRef.current
     if (!ativo || !src || !video || !posicaoPronta || !tocarAoAtivar.current) return
     tocarAoAtivar.current = false
-    if (oferta !== null) {
-      video.currentTime = oferta
-      reproducao.current.ultimo = oferta
+    const inicio = oferta
+    if (inicio !== null) {
+      video.currentTime = inicio
+      reproducao.current.ultimo = inicio
     }
-    // Já começou de onde parou: o aviso "Continuar de…" não faz mais sentido.
-    tocar(video).then(() => setOfertaFechada(true))
+    // Já começou de onde parou: no lugar da pergunta, o aviso "Continuando de…".
+    tocar(video).then(() => {
+      setOfertaFechada(true)
+      if (inicio !== null) setRetomadoDe(inicio)
+    })
   }, [ativo, src, posicaoPronta, oferta])
+
+  useEffect(() => {
+    if (retomadoDe === null) return
+    const prazo = setTimeout(() => setRetomadoDe(null), AVISO_RETORNO_MS)
+    return () => clearTimeout(prazo)
+  }, [retomadoDe])
+
+  function doInicio() {
+    const video = videoRef.current
+    if (video) {
+      video.currentTime = 0
+      reproducao.current.ultimo = 0
+    }
+    setRetomadoDe(null)
+  }
 
   // Fora de foco: pausa (o pause salva). Sair da tela/página: salva com keepalive.
   useEffect(() => {
@@ -226,6 +248,12 @@ export default function PlayerVideo({ find, ativo, onReproduzido }) {
           <p>Continuar de {formatarTempo(oferta)}?</p>
           <button type="button" onClick={continuar}>Continuar</button>
           <button type="button" onClick={() => setOfertaFechada(true)}>Do início</button>
+        </div>
+      )}
+      {retomadoDe !== null && (
+        <div className="finds-player-retomado" role="status" aria-label="Continuando de onde parou">
+          <span>Continuando de {formatarTempo(retomadoDe)}</span>
+          <button type="button" onClick={doInicio}>Do início</button>
         </div>
       )}
       <div className="finds-player-download">

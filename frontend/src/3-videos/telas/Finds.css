@@ -1106,3 +1106,49 @@
 /* O contorno amarelo global de foco fica fora do campo de comentário. */
 .finds-comment-form input:focus,
 .finds-comment-form input:focus-visible { outline: none; box-shadow: none; }
+
+/* Aviso de retorno: o vídeo continuou sozinho de onde a pessoa parou. */
+.finds-player-retomado {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 999px;
+  background: rgb(22 30 44 / 82%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.finds-player-retomado button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--finds-gold);
+  color: #2d374c;
+  font-weight: 700;
+}
+
+/* Compartilhar um comentário num grupo do WhatsApp. */
+.finds-comment-whatsapp {
+  display: inline-block;
+  margin-top: 4px;
+  color: #8ed6a0;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.finds-comment-whatsapp:hover,
+.finds-comment-whatsapp:focus-visible {
+  text-decoration: underline;
+}

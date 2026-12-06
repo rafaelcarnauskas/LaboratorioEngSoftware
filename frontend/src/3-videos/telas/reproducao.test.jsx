@@ -91,6 +91,24 @@ describe('PlayerVideo', () => {
     expect(estado.currentTime).toBe(125)
     await waitFor(() => expect(screen.queryByText(/Continuar de/)).toBeNull())
     expect(historico.carregarPosicao).toHaveBeenCalledTimes(1)
+
+    // Aviso de retorno: diz de onde continuou e deixa voltar ao início.
+    const aviso = await screen.findByRole('status', { name: 'Continuando de onde parou' })
+    expect(aviso.textContent).toContain('Continuando de 02:05')
+    fireEvent.click(screen.getByRole('button', { name: 'Do início' }))
+    expect(estado.currentTime).toBe(0)
+    expect(screen.queryByRole('status', { name: 'Continuando de onde parou' })).toBeNull()
+  })
+
+  it('o aviso de retorno some sozinho', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    historico.carregarPosicao.mockResolvedValue({ segundos: 125, atualizadoEm: 'x' })
+    const { rerender } = render(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
+    controlarVideo(screen.getByTestId('player'))
+    rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+    await screen.findByRole('status', { name: 'Continuando de onde parou' })
+    act(() => { vi.advanceTimersByTime(8_000) })
+    expect(screen.queryByRole('status', { name: 'Continuando de onde parou' })).toBeNull()
   })
 
   it('posição fora da janela (perto do início ou do fim): começa do início', async () => {
@@ -101,6 +119,7 @@ describe('PlayerVideo', () => {
     rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
     await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1))
     expect(estado.currentTime).toBe(0)
+    expect(screen.queryByRole('status', { name: 'Continuando de onde parou' })).toBeNull()
   })
 
   it('conta só o tempo reproduzido (seek não) e salva a posição inteira ao pausar', () => {
