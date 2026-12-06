@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.mensageria import instante_iso
 
+from .envios import Envio, FilaEnvios
 from .midia import QUALIDADES
 from .modelo import Video
 from .servico import (
@@ -76,6 +77,19 @@ class VideoResponse(BaseModel):
 
 class _Camel(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+
+class EnvioResponse(_Camel):
+    """Envio de vídeo: ``processando`` até a conversão acabar; ``pronto`` traz o vídeo publicado."""
+    id: str
+    status: Literal["processando", "pronto", "falhou"]
+    erro: str | None = None
+    video: VideoResponse | None = None
+
+
+def _envio_response(envio: Envio) -> EnvioResponse:
+    video = VideoResponse.model_validate(envio.video) if envio.video is not None else None
+    return EnvioResponse(id=envio.id, status=envio.status, erro=envio.erro, video=video)
 
 
 class AvaliacaoRequest(_Camel):
@@ -223,6 +237,7 @@ def create_router(
     publishes ReproducaoRegistrada, which the History service consumes.
     """
     router = APIRouter(prefix="/api/v1/videos", tags=["Vídeos"])
+    fila = FilaEnvios()
 
     def admin(user: Any = Depends(current_user_dependency)) -> Any:
         if not _e_admin(user):
@@ -281,9 +296,10 @@ def create_router(
     def mine(user: Any = Depends(current_user_dependency)) -> list[Video]:
         return videos.meus_videos(_user_id(user))
 
-    @router.post("/enviar", response_model=VideoResponse, status_code=201, name="enviar_video")
-    async def upload(request: Request, user: Any = Depends(current_user_dependency)) -> Video:
-        # Qualquer usuário logado publica; a duração sai do próprio arquivo (ffmpeg).
+    @router.post("/enviar", response_model=EnvioResponse, status_code=202, name="enviar_video")
+    async def upload(request: Request, user: Any = Depends(current_user_dependency)) -> EnvioResponse:
+        # Qualquer usuário logado publica; a duração sai do próprio arquivo (ffmpeg). Responde assim que o
+        # arquivo chega e passa na conferência; a conversão segue na fila (ver envios.py).
         declarado = request.headers.get("content-length", "")
         if not declarado.isdigit():
             raise HTTPException(status_code=411, detail="Envie o vídeo com Content-Length.")
@@ -301,14 +317,31 @@ def create_router(
         videos.midia_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=videos.midia_dir, prefix=".bruto-", delete=False) as destino:
             await run_in_threadpool(shutil.copyfileobj, arquivo.file, destino, 1024 * 1024)
-        origem = Path(destino.name)
+        await formulario.close()
+        origem, autor_id = Path(destino.name), _user_id(user)
         try:
-            return await run_in_threadpool(videos.publicar_envio, origem, dados, _user_id(user))
+            preparado = await run_in_threadpool(videos.preparar_envio, origem, dados, autor_id)
         except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-        finally:
             origem.unlink(missing_ok=True)
-            await formulario.close()
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except BaseException:
+            origem.unlink(missing_ok=True)
+            raise
+
+        def converter() -> Video:
+            try:
+                return videos.concluir_envio(origem, preparado)
+            finally:
+                origem.unlink(missing_ok=True)
+
+        return _envio_response(fila.agendar(preparado["id"], autor_id, converter))
+
+    @router.get("/envios/{envio_id}", response_model=EnvioResponse, name="status_envio")
+    def upload_status(envio_id: str, user: Any = Depends(current_user_dependency)) -> EnvioResponse:
+        envio = fila.consultar(envio_id)
+        if envio is None or (envio.autor_id != _user_id(user) and not _e_admin(user)):
+            raise HTTPException(status_code=404, detail="Envio não encontrado. Se o servidor reiniciou, envie de novo.")
+        return _envio_response(envio)
 
     @router.get("/exportar", name="exportar_videos")
     def export(formato: Literal["json", "csv"] = Query(default="json"), _admin: Any = Depends(admin)) -> Response:

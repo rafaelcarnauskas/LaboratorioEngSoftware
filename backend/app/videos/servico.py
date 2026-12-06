@@ -568,11 +568,9 @@ class VideoService:
         self._gravar(d, criar=True)
         return self.get_video(d["id"])
 
-    def publicar_envio(self, origem: Path, dados: dict, autor_id: str) -> Video:
-        """Vídeo enviado por um usuário: converte, guarda os arquivos no banco e publica com ele como autor.
-
-        A duração vem do arquivo, não do formulário. Se algo falha, nada fica no disco nem no banco.
-        """
+    def preparar_envio(self, origem: Path, dados: dict, autor_id: str) -> dict:
+        """Parte rápida do envio: lê duração e tamanho do arquivo e confere os campos (ValueError se algo
+        não serve). Devolve o que :meth:`concluir_envio` precisa; ainda não grava nada."""
         if self.midia_dir is None:
             raise ValueError("Envio de vídeo indisponível: pasta de mídia não configurada.")
         duracao, lado_menor = midia.sondar(origem)
@@ -580,9 +578,17 @@ class VideoService:
         d = self._validar({**dados, "id": video_id, "autor_id": autor_id, "duracao_segundos": duracao,
                            "thumbnail_url": f"/api/v1/videos/{video_id}/capa", "midia_url": None,
                            "publicado_em": None})
+        return {**d, "_lado_menor": lado_menor}
+
+    def concluir_envio(self, origem: Path, preparado: dict) -> Video:
+        """Parte demorada (ffmpeg): converte, guarda os arquivos no banco e publica com o usuário como autor.
+
+        Se algo falha, nada fica no disco nem no banco."""
+        d = {k: v for k, v in preparado.items() if k != "_lado_menor"}
+        video_id, duracao = d["id"], d["duracao_segundos"]
         provisoria, final = self.midia_dir / f".envio-{video_id}", self.midia_dir / video_id
         try:
-            midia.converter(origem, provisoria, lado_menor, duracao)
+            midia.converter(origem, provisoria, preparado["_lado_menor"], duracao)
             with self._fabrica.begin() as sessao:
                 for arquivo in provisoria.iterdir():
                     conteudo = arquivo.read_bytes()

@@ -86,6 +86,33 @@ class TestPublicarVideo(unittest.TestCase):
         self.wait.until(EC.text_to_be_present_in_element((By.TAG_NAME, "body"), "Você ainda não publicou vídeos."))
         self.assertEqual(api(self.sessao, "/videos/meus"), [])
 
+    def test_video_de_5_min_espera_a_conversao_e_publica(self):
+        # Requisito: vídeos de ~5 min. O servidor responde assim que o arquivo chega e converte numa
+        # fila; a tela mostra "Convertendo…" e consulta até publicar (antes a conexão caía no Render).
+        longo = self.clipe.with_name("aula-longa.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=24:d=310",
+                        "-f", "lavfi", "-i", "sine=d=310", "-shortest", "-c:v", "libx264", "-preset", "veryfast",
+                        "-pix_fmt", "yuv420p", "-b:v", "1200k", "-c:a", "aac", str(longo)], check=True)
+        self.driver.get(f"{URL_APP}/profile/publicar")
+        self.wait.until(EC.text_to_be_present_in_element((By.TAG_NAME, "body"), "Você ainda não publicou vídeos."))
+        self.driver.find_element(By.CSS_SELECTOR, '[data-testid="arquivo-video"]').send_keys(str(longo))
+        Select(self.campo("Categoria")).select_by_value("tips")
+        self.wait.until(lambda d: len(Select(self.campo("Comunidade")).options) > 1)
+        Select(self.campo("Comunidade")).select_by_value("poli-usp")
+        self.driver.find_element(By.XPATH, "//button[normalize-space()='Publicar']").click()
+
+        WebDriverWait(self.driver, 120).until(EC.text_to_be_present_in_element(
+            (By.TAG_NAME, "body"), "Deixe esta página aberta."))
+        WebDriverWait(self.driver, 300).until(EC.text_to_be_present_in_element(
+            (By.TAG_NAME, "body"), "“aula-longa” publicado (5:10)."))
+        lista = self.driver.find_element(By.CSS_SELECTOR, '[aria-label="Seus vídeos"]')
+        self.assertIn("5:10 · 360p / 720p", lista.text)
+        [video] = api(self.sessao, "/videos/meus")
+        self.assertEqual(video["duration"], 310)
+        self.addCleanup(lambda: urllib.request.urlopen(urllib.request.Request(
+            URL_API + f"/videos/{video['id']}", method="DELETE",
+            headers={"Authorization": f"Bearer {self.sessao['token']}"}), timeout=10))
+
 
 if __name__ == "__main__":
     unittest.main()

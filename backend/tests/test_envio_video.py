@@ -1,7 +1,8 @@
-"""Envio de vídeo pelo usuário: conversão com ffmpeg, capa, autoria e permissões."""
+"""Envio de vídeo pelo usuário: conversão com ffmpeg (na fila, fora do pedido), capa, autoria e permissões."""
 
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -33,15 +34,35 @@ def _enviar(amb, usuario, arquivo, **extra):
                                 headers=usuario.headers if usuario else {})
 
 
+def _aguardar(amb, usuario, envio_id, prazo=60):
+    """Consulta o envio até a conversão acabar, como a tela faz."""
+    fim = time.monotonic() + prazo
+    while time.monotonic() < fim:
+        r = amb.cliente.get(f"/api/v1/videos/envios/{envio_id}", headers=usuario.headers)
+        assert r.status_code == 200, r.text
+        if r.json()["status"] != "processando":
+            return r.json()
+        time.sleep(0.1)
+    raise AssertionError("a conversão não terminou")
+
+
+def _publicar(amb, usuario, arquivo, **extra):
+    r = _enviar(amb, usuario, arquivo, **extra)
+    assert r.status_code == 202, r.text
+    assert r.json()["status"] in ("processando", "pronto")
+    envio = _aguardar(amb, usuario, r.json()["id"])
+    assert envio["status"] == "pronto", envio
+    assert envio["video"]["id"] == r.json()["id"]
+    return envio["video"]
+
+
 def _sobras(midia):
     return sorted(p.name for p in midia.iterdir()) if midia.exists() else []
 
 
 def test_usuario_comum_publica_com_duracao_qualidades_e_capa(amb, pasta, tmp_path):
     ana = amb.cadastrar("Ana", "ana@teste.com")
-    r = _enviar(amb, ana, _clipe(tmp_path))
-    assert r.status_code == 201, r.text
-    video = r.json()
+    video = _publicar(amb, ana, _clipe(tmp_path))
     assert video["duration"] == 2 and video["title"] == "Meu treino" and video["category"] == "sports"
     assert [m["q"] for m in video["midias"]] == [360, 720]
     assert video["image"] == f"/api/v1/videos/{video['id']}/capa"
@@ -60,9 +81,8 @@ def test_usuario_comum_publica_com_duracao_qualidades_e_capa(amb, pasta, tmp_pat
 
 def test_origem_baixa_nao_gera_720(amb, pasta, tmp_path):
     ana = amb.cadastrar("Ana", "ana@teste.com")
-    r = _enviar(amb, ana, _clipe(tmp_path, altura=360))
-    assert r.status_code == 201, r.text
-    assert [m["q"] for m in r.json()["midias"]] == [360]
+    video = _publicar(amb, ana, _clipe(tmp_path, altura=360))
+    assert [m["q"] for m in video["midias"]] == [360]
 
 
 def test_arquivo_invalido_e_comunidade_errada_nao_deixam_sobra(amb, pasta, tmp_path):
@@ -92,7 +112,7 @@ def test_exige_login_arquivo_e_respeita_teto(amb, pasta, tmp_path, monkeypatch):
 
 def test_so_autor_ou_admin_edita_e_remove(amb, pasta, tmp_path):
     ana, bia = amb.cadastrar("Ana", "ana@teste.com"), amb.cadastrar("Bia", "bia@teste.com")
-    video = _enviar(amb, ana, _clipe(tmp_path)).json()
+    video = _publicar(amb, ana, _clipe(tmp_path))
     url = f"/api/v1/videos/{video['id']}"
     c = amb.cliente
 
@@ -109,3 +129,40 @@ def test_so_autor_ou_admin_edita_e_remove(amb, pasta, tmp_path):
     assert c.get(url).status_code == 404 and c.get(video["image"]).status_code == 404
     assert _sobras(pasta) == []  # cache e cópia no banco apagados
     assert c.delete(url, headers=amb.admin.headers).status_code == 404
+
+
+def test_responde_antes_de_converter_e_so_o_autor_consulta(amb, pasta, tmp_path, monkeypatch):
+    # Converter é lento no servidor; o pedido volta já, com o envio "processando".
+    import threading
+    from app.videos import midia
+    liberar, original = threading.Event(), midia.converter
+    monkeypatch.setattr(midia, "converter", lambda *a: (liberar.wait(10), original(*a)))
+    ana, bia = amb.cadastrar("Ana", "ana@teste.com"), amb.cadastrar("Bia", "bia@teste.com")
+
+    r = _enviar(amb, ana, _clipe(tmp_path))
+    assert r.status_code == 202 and r.json()["status"] == "processando", r.text
+    url = f"/api/v1/videos/envios/{r.json()['id']}"
+    assert amb.cliente.get(url, headers=ana.headers).json()["status"] == "processando"
+    assert amb.cliente.get(url, headers=bia.headers).status_code == 404
+    assert r.json()["id"] not in [v["id"] for v in amb.cliente.get("/api/v1/videos").json()]
+
+    liberar.set()
+    assert _aguardar(amb, ana, r.json()["id"])["status"] == "pronto"
+    assert r.json()["id"] in [v["id"] for v in amb.cliente.get("/api/v1/videos").json()]
+    # Servidor reiniciado (fila na memória) ou id inventado: 404 com o que fazer.
+    perdido = amb.cliente.get("/api/v1/videos/envios/nao-existe", headers=ana.headers)
+    assert perdido.status_code == 404 and "envie de novo" in perdido.text
+
+
+def test_falha_na_conversao_vira_falhou_sem_sobras(amb, pasta, tmp_path, monkeypatch):
+    from app.videos import midia
+    def quebrar(*_):
+        raise midia.MidiaInvalidaError("Não foi possível converter o vídeo.")
+    monkeypatch.setattr(midia, "converter", quebrar)
+    ana = amb.cadastrar("Ana", "ana@teste.com")
+    r = _enviar(amb, ana, _clipe(tmp_path))
+    assert r.status_code == 202, r.text
+    envio = _aguardar(amb, ana, r.json()["id"])
+    assert envio["status"] == "falhou" and "converter" in envio["erro"] and envio["video"] is None
+    assert _sobras(pasta) == []
+    assert amb.cliente.get("/api/v1/videos/meus", headers=ana.headers).json() == []

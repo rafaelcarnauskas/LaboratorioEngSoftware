@@ -180,6 +180,15 @@ def enviar_clipe_teste(caso, token, segundos=30, comunidade="poli-usp", categori
     partes.append(f'--{fronteira}\r\nContent-Disposition: form-data; name="arquivo"; filename="clipe.mp4"\r\n'
                   f'Content-Type: video/mp4\r\n\r\n'.encode() + clipe.read_bytes() + b"\r\n")
     partes.append(f"--{fronteira}--\r\n".encode())
-    video = _api("POST", "/videos/enviar", token, b"".join(partes), f"multipart/form-data; boundary={fronteira}")
+    envio = _api("POST", "/videos/enviar", token, b"".join(partes), f"multipart/form-data; boundary={fronteira}")
+    # O servidor responde 202 e converte numa fila: espera o envio ficar pronto, como a tela faz.
+    import time
+    prazo = time.monotonic() + 600
+    while envio.get("status") == "processando" and time.monotonic() < prazo:
+        time.sleep(1)
+        envio = _api("GET", f"/videos/envios/{envio['id']}", token)
+    if envio.get("status") != "pronto":
+        raise AssertionError(f"o envio do clipe não ficou pronto: {envio}")
+    video = envio["video"]
     caso.addCleanup(_api, "DELETE", f"/videos/{video['id']}", token)
     return video
