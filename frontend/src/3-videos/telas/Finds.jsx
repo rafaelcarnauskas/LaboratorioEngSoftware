@@ -41,8 +41,6 @@ function FindPost({
   onSave,
   onShare,
   ativo = false,
-  // O vídeo que a pessoa clicou para abrir o Finds: começa a tocar sozinho.
-  autoplay = false,
   onReproduzido = () => {},
 }) {
   const commentInputId = `comentario-${find.id}`
@@ -203,7 +201,7 @@ function FindPost({
     >
       <div className={`finds-video${find.midias?.length > 0 ? ' finds-video--player' : ''}`}>
         {find.midias?.length > 0 ? (
-          <PlayerVideo find={find} ativo={ativo} autoplay={autoplay} onReproduzido={onReproduzido} />
+          <PlayerVideo find={find} ativo={ativo} onReproduzido={onReproduzido} />
         ) : (
           // Sem arquivo de vídeo: só a capa, sem ação (a legenda logo abaixo a descreve).
           <div className="finds-video-media">
@@ -703,7 +701,6 @@ function Finds({
               onSave={() => setSavingVideo({ id: find.id, title: find.title || find.caption })}
               onShare={handleShare}
               ativo={focusedId === find.id}
-              autoplay={find.id === initialFindId}
               onReproduzido={somarReproduzido}
             />
           ))
