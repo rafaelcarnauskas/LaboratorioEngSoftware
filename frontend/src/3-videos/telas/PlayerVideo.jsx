@@ -9,6 +9,15 @@ import { apiAtiva, carregarPosicao, salvarPosicao } from '../../5-historico/serv
 
 const SALVAR_A_CADA_MS = 10_000
 
+// Toca; se o navegador barrar o som (sem clique antes na página), toca mudo.
+// Resolve quando começou a tocar (ou desistiu).
+function tocar(video) {
+  return Promise.resolve(video.play()).catch(() => {
+    video.muted = true
+    return Promise.resolve(video.play()).catch(() => {})
+  })
+}
+
 function lerPreferencia() {
   try {
     return localStorage.getItem(CHAVE_QUALIDADE) ?? 'auto'
@@ -26,13 +35,15 @@ function gravarPreferencia(valor) {
 }
 
 // Player do Finds: qualidade pela banda (ou manual), tempo reproduzido e "continuar de onde parou".
-export default function PlayerVideo({ find, ativo, autoplay = false, onReproduzido }) {
+export default function PlayerVideo({ find, ativo, onReproduzido }) {
   const videoRef = useRef(null)
   const disponiveis = find.midias.map((m) => m.q)
   const [manual, setManual] = useState(lerPreferencia)
   const [medicao, setMedicao] = useState({ pronta: false, mbps: null })
   // "Continuar de…": posição salva × duração atual (a duração pode chegar depois, com o catálogo).
   const [posicaoSalva, setPosicaoSalva] = useState(null)
+  // O autoplay espera a consulta da posição salva (para já começar de onde parou).
+  const [posicaoPronta, setPosicaoPronta] = useState(!apiAtiva)
   const [ofertaFechada, setOfertaFechada] = useState(false)
   const oferta = !ofertaFechada && posicaoSalva !== null && deveOferecerRetomada(posicaoSalva, find.duration)
     ? posicaoSalva : null
@@ -68,7 +79,11 @@ export default function PlayerVideo({ find, ativo, autoplay = false, onReproduzi
     carregarPosicao(find.id).then((p) => {
       concluida = true
       if (vivo && p) setPosicaoSalva(p.segundos)
-    }, () => { concluida = true })
+      if (vivo) setPosicaoPronta(true)
+    }, () => {
+      concluida = true
+      if (vivo) setPosicaoPronta(true)
+    })
     // Cancelada antes da resposta (ex.: efeito repetido no StrictMode): a próxima execução busca de novo.
     return () => {
       vivo = false
@@ -107,20 +122,25 @@ export default function PlayerVideo({ find, ativo, autoplay = false, onReproduzi
   const salvarRef = useRef(salvar)
   useEffect(() => { salvarRef.current = salvar })
 
-  // Vídeo aberto por um clique: toca sozinho assim que estiver em foco e com arquivo
-  // (no Auto, depois da medição de banda). Uma vez só: rolar para longe e voltar não
-  // recomeça. Se o navegador barrar o som (página aberta direto pelo link, sem clique),
-  // tenta de novo sem som; a pessoa liga o som nos controles.
-  const autoTocou = useRef(false)
+  // Autoplay: cada vez que o vídeo entra em foco (aberto ou rolado até ele), toca sozinho
+  // assim que tiver arquivo (no Auto, depois da medição de banda). Na 1ª vez espera a
+  // posição salva: se houver uma, já começa dela. Pausar com o vídeo em foco vale até ele
+  // sair e voltar. Se o navegador barrar o som (link aberto direto, sem clique), toca mudo.
+  const tocarAoAtivar = useRef(false)
+  useEffect(() => {
+    tocarAoAtivar.current = ativo
+  }, [ativo])
   useEffect(() => {
     const video = videoRef.current
-    if (!autoplay || !ativo || !src || !video || autoTocou.current) return
-    autoTocou.current = true
-    video.play()?.catch?.(() => {
-      video.muted = true
-      video.play()?.catch?.(() => {})
-    })
-  }, [autoplay, ativo, src])
+    if (!ativo || !src || !video || !posicaoPronta || !tocarAoAtivar.current) return
+    tocarAoAtivar.current = false
+    if (oferta !== null) {
+      video.currentTime = oferta
+      reproducao.current.ultimo = oferta
+    }
+    // Já começou de onde parou: o aviso "Continuar de…" não faz mais sentido.
+    tocar(video).then(() => setOfertaFechada(true))
+  }, [ativo, src, posicaoPronta, oferta])
 
   // Fora de foco: pausa (o pause salva). Sair da tela/página: salva com keepalive.
   useEffect(() => {

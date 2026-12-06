@@ -1,6 +1,5 @@
 // F5 etapa 3: regras do player, aviso de retorno e faixa de rede.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CHAVE_QUALIDADE, acumularReproducao, deveOferecerRetomada, escolherQualidade, fonteDoVideo, formatarTempo,
@@ -26,8 +25,9 @@ function controlarVideo(video) {
   Object.defineProperty(video, 'readyState', { configurable: true, value: 4 })
   Object.defineProperty(video, 'currentTime', { configurable: true, get: () => estado.currentTime, set: (v) => { estado.currentTime = v } })
   Object.defineProperty(video, 'paused', { configurable: true, get: () => estado.paused })
-  video.play = vi.fn(() => { estado.paused = false; fireEvent.play(video); return Promise.resolve() })
-  video.pause = vi.fn(() => { if (!estado.paused) { estado.paused = true; fireEvent.pause(video) } })
+  // Evento nativo (sem o act do fireEvent): o autoplay chama play() de dentro de um efeito.
+  video.play = vi.fn(() => { estado.paused = false; video.dispatchEvent(new Event('play')); return Promise.resolve() })
+  video.pause = vi.fn(() => { if (!estado.paused) { estado.paused = true; video.dispatchEvent(new Event('pause')) } })
   return estado
 }
 
@@ -79,32 +79,28 @@ describe('regras puras', () => {
 })
 
 describe('PlayerVideo', () => {
-  it('em foco, oferece "Continuar de mm:ss?" e Continuar pula para a posição', async () => {
+  it('em foco, começa sozinho da posição salva (sem perguntar)', async () => {
     historico.carregarPosicao.mockResolvedValue({ segundos: 125, atualizadoEm: 'x' })
-    const user = userEvent.setup()
     const { rerender } = render(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
     expect(historico.carregarPosicao).not.toHaveBeenCalled()
+    const video = screen.getByTestId('player')
+    const estado = controlarVideo(video)
     rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
-    const estado = controlarVideo(screen.getByTestId('player'))
 
-    await user.click(await screen.findByRole('button', { name: 'Continuar' }))
-    expect(screen.queryByText(/Continuar de/)).toBeNull()
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1))
     expect(estado.currentTime).toBe(125)
+    await waitFor(() => expect(screen.queryByText(/Continuar de/)).toBeNull())
     expect(historico.carregarPosicao).toHaveBeenCalledTimes(1)
   })
 
-  it('posição fora da janela não mostra aviso; "Do início" fecha o aviso', async () => {
+  it('posição fora da janela (perto do início ou do fim): começa do início', async () => {
     historico.carregarPosicao.mockResolvedValue({ segundos: 3, atualizadoEm: 'x' })
-    render(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
-    await waitFor(() => expect(historico.carregarPosicao).toHaveBeenCalled())
-    expect(screen.queryByText(/Continuar de/)).toBeNull()
-    cleanup()
-
-    historico.carregarPosicao.mockResolvedValue({ segundos: 60, atualizadoEm: 'x' })
-    render(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
-    expect(await screen.findByText('Continuar de 01:00?')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Do início' }))
-    expect(screen.queryByText(/Continuar de/)).toBeNull()
+    const { rerender } = render(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
+    const video = screen.getByTestId('player')
+    const estado = controlarVideo(video)
+    rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1))
+    expect(estado.currentTime).toBe(0)
   })
 
   it('conta só o tempo reproduzido (seek não) e salva a posição inteira ao pausar', () => {
@@ -162,7 +158,7 @@ describe('PlayerVideo', () => {
     Object.defineProperty(video, 'currentSrc', { configurable: true, get: () => video.getAttribute('src') })
     await waitFor(() => expect(video.getAttribute('src')).toBe('http://api/v1/720'))
     fireEvent.loadedMetadata(video)
-    video.play()
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1)) // autoplay
     estado.currentTime = 80
     fireEvent.timeUpdate(video)
 
@@ -201,40 +197,39 @@ describe('PlayerVideo: rede', () => {
 })
 
 describe('PlayerVideo: começa sozinho', () => {
-  it('o vídeo clicado toca assim que tem arquivo, uma vez só', async () => {
+  it('toca sozinho assim que tem arquivo (no Auto, depois da medição)', async () => {
     let medir
     videos.medirBanda.mockReturnValue(new Promise((resolve) => { medir = resolve }))
-    const { rerender } = render(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
+    render(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
     const video = screen.getByTestId('player')
     controlarVideo(video)
     expect(video.play).not.toHaveBeenCalled() // ainda medindo: sem arquivo
     await act(async () => { medir(10) })
     expect(video.getAttribute('src')).toBe('http://api/v1/720')
     expect(video.play).toHaveBeenCalledTimes(1)
-
-    // Rolar para longe e voltar não recomeça.
-    rerender(<PlayerVideo find={find} ativo={false} autoplay onReproduzido={() => {}} />)
-    rerender(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
-    expect(video.play).toHaveBeenCalledTimes(1)
   })
 
   it('se o navegador barra o som, toca sem som', async () => {
     localStorage.setItem(CHAVE_QUALIDADE, '360')
-    const { rerender } = render(<PlayerVideo find={find} ativo={false} autoplay onReproduzido={() => {}} />)
+    const { rerender } = render(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
     const video = screen.getByTestId('player')
     controlarVideo(video)
     video.play.mockImplementationOnce(() => Promise.reject(new DOMException('sem gesto', 'NotAllowedError')))
-    rerender(<PlayerVideo find={find} ativo autoplay onReproduzido={() => {}} />)
+    rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
     await waitFor(() => expect(video.play).toHaveBeenCalledTimes(2))
     expect(video.muted).toBe(true)
   })
 
-  it('sem autoplay (vídeo só rolado até a tela) não toca sozinho', async () => {
-    render(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+  it('rolar para longe pausa; voltar toca de novo', async () => {
+    const { rerender } = render(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
     const video = screen.getByTestId('player')
     controlarVideo(video)
-    await waitFor(() => expect(video.getAttribute('src')).toBe('http://api/v1/720'))
-    expect(video.play).not.toHaveBeenCalled()
+    rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1))
+    rerender(<PlayerVideo find={find} ativo={false} onReproduzido={() => {}} />)
+    expect(video.pause).toHaveBeenCalled()
+    rerender(<PlayerVideo find={find} ativo onReproduzido={() => {}} />)
+    expect(video.play).toHaveBeenCalledTimes(2)
   })
 })
 
