@@ -26,6 +26,13 @@ export function linkWhatsApp({ titulo, nota, comentario = null, url = '' }) {
   return `https://wa.me/?text=${encodeURIComponent(texto)}`
 }
 
+// Um comentário do painel no WhatsApp (o wa.me deixa escolher o grupo): o texto, quem
+// escreveu, o vídeo e o link que abre o vídeo no Choosen.
+export function linkComentarioWhatsApp({ autor, texto, titulo, url = '' }) {
+  const mensagem = `"${texto}" — @${autor} sobre "${titulo}"${url ? ` ${url}` : ''}`
+  return `https://wa.me/?text=${encodeURIComponent(mensagem)}`
+}
+
 // Link absoluto que abre o Finds já posicionado neste vídeo (botão Compartilhar).
 export function findShareUrl(find, origin = window.location.origin) {
   return origin + buildUrl({ screen: 'finds', communityId: find.communityId, findId: find.id })

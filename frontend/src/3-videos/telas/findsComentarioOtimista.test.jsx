@@ -50,13 +50,19 @@ it('publica na hora, confirma com o servidor e desfaz o que falhou', async () =>
   // Resposta do 1º: a marca some e a contagem vem do servidor.
   primeiro.resolve({ id: find.id, likes: find.likes, commentCount: 42, minhaCurtida: false })
   await waitFor(() => expect(post.getByTestId('abrir-comentarios').textContent).toBe('42'))
-  expect(itens().map((li) => li.textContent)).toEqual(['você DoisEnviando…', 'você Oi'])
+  expect(itens().map((li) => li.textContent)).toEqual(['você DoisEnviando…', 'você OiCompartilhar no WhatsApp'])
   expect(post.getByRole('status').textContent).toBe('Comentário publicado.')
+
+  // Só o confirmado vai para o WhatsApp: texto, autor, vídeo e o link do vídeo.
+  const whatsapp = post.getAllByRole('link', { name: 'Compartilhar no WhatsApp o comentário de você' })
+  expect(whatsapp).toHaveLength(1)
+  const texto = decodeURIComponent(whatsapp[0].getAttribute('href').replace('https://wa.me/?text=', ''))
+  expect(texto).toBe(`"Oi" — @você sobre "${find.title || find.caption}" ${window.location.origin}/?tela=finds&comunidade=${find.communityId}&find=${find.id}`)
 
   // Erro do 2º: sai da lista, o texto volta ao campo e o erro aparece.
   segundo.reject(new Error('Sem conexão.'))
   await waitFor(() => expect(post.getByRole('alert').textContent).toBe('Sem conexão.'))
-  expect(itens().map((li) => li.textContent)).toEqual(['você Oi'])
+  expect(itens().map((li) => li.textContent)).toEqual(['você OiCompartilhar no WhatsApp'])
   expect(campo().value).toBe('Dois')
   expect(post.getByTestId('abrir-comentarios').textContent).toBe('42')
 })

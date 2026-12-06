@@ -1,7 +1,7 @@
 """F5 (reprodução): tocar on-line, continuar de onde parou, baixar e tocar off-line, fila de visualizações.
 
 Exige frontend e Backend com ffmpeg. Cada teste cadastra um usuário novo, que publica um clipe de
-30 s pelo envio (``POST /videos/enviar``) e o remove no fim. "Continuar de mm:ss?" aparece para
+30 s pelo envio (``POST /videos/enviar``) e o remove no fim. "Continuando de mm:ss" aparece para
 posição entre 5 s e a duração menos 10 s.
 """
 
@@ -85,7 +85,7 @@ class TestReproducao(unittest.TestCase):
 
     # --- testes --------------------------------------------------------------------
 
-    def test_toca_online_pausa_e_oferece_continuar(self):
+    def test_toca_online_pausa_e_continua_de_onde_parou(self):
         video = self.abrir_video()
         self.assertIn(video.get_attribute("data-qualidade"), ("360", "720"))
         self.tocar(video)
@@ -98,14 +98,21 @@ class TestReproducao(unittest.TestCase):
         self.wait.until(lambda d: (self.api(f"/historico/posicoes/{self.video_id}") or {}).get("segundos", 0) >= 6)
         salvo = self.api(f"/historico/posicoes/{self.video_id}")["segundos"]
 
+        # Ao voltar, o autoplay já continua da posição salva e avisa (sem clique; sem gesto
+        # na página o Chrome só deixa tocar mudo, e o player cai para o mudo sozinho).
         self.driver.refresh()
         aviso = self.wait.until(EC.visibility_of_element_located(
-            (By.CSS_SELECTOR, f'{self.card} [aria-label="Continuar de onde parou"]')))
-        self.assertEqual(aviso.find_element(By.TAG_NAME, "p").text, f"Continuar de 00:{salvo:02d}?")
+            (By.CSS_SELECTOR, f'{self.card} [aria-label="Continuando de onde parou"]')))
+        self.assertIn(f"Continuando de 00:{salvo:02d}", aviso.text)
         video = self.driver.find_element(By.CSS_SELECTOR, f"{self.card} video")
-        self.driver.execute_script("arguments[0].muted = true", video)
-        aviso.find_element(By.XPATH, ".//button[normalize-space()='Continuar']").click()
         self.wait.until(lambda d: self.tempo(video) >= salvo)
+        self.assertFalse(self.driver.execute_script("return arguments[0].paused", video))
+
+        # "Do início" volta ao começo e o aviso some.
+        aviso.find_element(By.XPATH, ".//button[normalize-space()='Do início']").click()
+        self.wait.until(lambda d: self.tempo(video) < salvo)
+        self.wait.until(EC.invisibility_of_element_located(
+            (By.CSS_SELECTOR, f'{self.card} [aria-label="Continuando de onde parou"]')))
 
     def test_baixa_toca_offline_e_envia_a_fila_ao_voltar(self):
         alvo = self.driver

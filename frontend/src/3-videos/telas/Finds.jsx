@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { findCommunity } from '../../2-comunidades/orquestrador'
-import { findShareUrl, relatedCommunities as relatedTo, selectFinds } from '../orquestrador'
+import { findShareUrl, linkComentarioWhatsApp, relatedCommunities as relatedTo, selectFinds } from '../orquestrador'
 import { aplicarAvaliacao, aplicarInteracao } from '../modelo/findsIndex'
 import AvaliacaoEstrelas from './AvaliacaoEstrelas'
 import PlayerVideo from './PlayerVideo'
@@ -354,6 +354,19 @@ function FindPost({
                     {comment.postedAt && <small className="finds-comment-time">{comment.postedAt}</small>}
                     {/* Sem role="status": o feedback do post é a única live region dele. */}
                     {comment.pendente && <small className="finds-comment-pendente" data-testid="comentario-pendente">Enviando…</small>}
+                    {!comment.pendente && (
+                      <a
+                        className="finds-comment-whatsapp"
+                        href={linkComentarioWhatsApp({
+                          autor: comment.author, texto: comment.text, titulo: find.title || find.caption, url: findShareUrl(find),
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Compartilhar no WhatsApp o comentário de ${comment.author}`}
+                      >
+                        Compartilhar no WhatsApp
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

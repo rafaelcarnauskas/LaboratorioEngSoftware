@@ -248,7 +248,8 @@ describe('Finds — comentário válido', () => {
             expect(items).toHaveLength(submitted.length)
             expect(items.map((item) => item.textContent)).toEqual(
               // Sem sessão, o autor do comentário novo é "você".
-              submitted.map((value) => `você ${value}`),
+              // Cada um traz o atalho para compartilhar no WhatsApp.
+              submitted.map((value) => `você ${value}Compartilhar no WhatsApp`),
             )
 
             // Contador = commentCount inicial + quantidade submetida.
