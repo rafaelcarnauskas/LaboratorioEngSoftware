@@ -102,7 +102,22 @@ export function importarVideos(arquivo) {
 
 // Envio de vídeo por qualquer usuário logado. XHR (e não fetch) para ter o progresso do upload;
 // `aoProgredir(fracao)` vai de 0 a 1 e, no 1, o servidor ainda converte o vídeo.
-export function enviarVideo(arquivo, campos, aoProgredir = () => {}) {
+// O servidor responde assim que recebe o arquivo (202, envio "processando") e converte numa fila:
+// 5 min de vídeo levam bem mais que um pedido HTTP aguenta no plano grátis. Aqui a promessa só
+// resolve com o vídeo publicado, consultando o envio a cada `intervaloMs` (isso também mantém o
+// servidor acordado). `sinal` (AbortSignal) para de consultar, ex.: ao sair da tela.
+export const INTERVALO_ENVIO_MS = 4000
+const FALHAS_SEGUIDAS_MAX = 15 // ~1 min sem resposta (rede caiu, servidor acordando) antes de desistir
+
+export const consultarEnvio = (id) => chamar(`/videos/envios/${encodeURIComponent(id)}`, { prazoMs: PRAZO_CATALOGO_MS })
+
+export async function enviarVideo(arquivo, campos, aoProgredir = () => {}, { intervaloMs = INTERVALO_ENVIO_MS, sinal } = {}) {
+  const envio = await subirArquivo(arquivo, campos, aoProgredir)
+  if (!envio || !('status' in envio)) return envio // servidor antigo: já devolvia o vídeo pronto
+  return aguardarConversao(envio, intervaloMs, sinal)
+}
+
+function subirArquivo(arquivo, campos, aoProgredir) {
   const form = new FormData()
   Object.entries(campos).forEach(([nome, valor]) => { if (valor) form.append(nome, valor) })
   form.append('arquivo', arquivo)
@@ -122,6 +137,34 @@ export function enviarVideo(arquivo, campos, aoProgredir = () => {}) {
     xhr.onerror = () => reject(new Error('Sem conexão com o servidor.'))
     xhr.send(form)
   })
+}
+
+function esperar(ms, sinal) {
+  return new Promise((resolve, reject) => {
+    if (sinal?.aborted) return reject(new DOMException('Envio deixado de lado', 'AbortError'))
+    const timer = setTimeout(resolve, ms)
+    sinal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(new DOMException('Envio deixado de lado', 'AbortError'))
+    }, { once: true })
+  })
+}
+
+async function aguardarConversao(envio, intervaloMs, sinal) {
+  let atual = envio
+  let falhas = 0
+  while (atual.status === 'processando') {
+    await esperar(intervaloMs, sinal)
+    try {
+      atual = await consultarEnvio(envio.id)
+      falhas = 0
+    } catch (erro) {
+      if (erro.status === 404) throw new Error('O servidor reiniciou durante a conversão e o envio se perdeu. Envie o vídeo de novo.', { cause: erro })
+      if (erro.status || ++falhas >= FALHAS_SEGUIDAS_MAX) throw erro
+    }
+  }
+  if (atual.status === 'falhou') throw new Error(atual.erro || 'Não foi possível converter o vídeo.')
+  return atual.video
 }
 
 export const meusVideos = () => chamar('/videos/meus')

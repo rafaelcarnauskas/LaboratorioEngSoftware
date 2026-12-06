@@ -1,4 +1,5 @@
 // Publicar vídeo: qualquer usuário arrasta/escolhe o arquivo, vê o progresso e gerencia os seus.
+// O servidor responde 202 assim que recebe o arquivo; a tela consulta o envio até a conversão acabar.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -35,15 +36,21 @@ afterEach(() => {
   cleanup()
   restore()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const video = (nome = 'treino.mp4') => new File(['x'.repeat(10)], nome, { type: 'video/mp4' })
 
 describe('PublicarVideo', () => {
   it('arrasta o vídeo, mostra o progresso e publica com os campos e o token', async () => {
-    mockarRotas({
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let consultas = 0
+    const fetchMock = mockarRotas({
       'GET /api/v1/comunidades': () => [200, COMUNIDADES],
       'GET /api/v1/videos/meus': () => [200, []],
+      'GET /api/v1/videos/envios/abc': () => (++consultas < 2
+        ? [200, { id: 'abc', status: 'processando' }]
+        : [200, { id: 'abc', status: 'pronto', video: PUBLICADO }]),
     })
     const aoMudar = vi.fn()
     const user = userEvent.setup()
@@ -76,9 +83,16 @@ describe('PublicarVideo', () => {
     expect((await screen.findByRole('status')).textContent).toContain('50%')
     xhr.upload.onprogress({ lengthComputable: true, loaded: 10, total: 10 })
     expect(await screen.findByText(/Convertendo o vídeo/)).toBeTruthy()
-    xhr.responder(201, PUBLICADO)
+    xhr.responder(202, { id: 'abc', status: 'processando' })
+
+    // Convertendo no servidor: a tela consulta o envio de tempos em tempos até ficar pronto.
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(chamadasDe(fetchMock, 'GET /api/v1/videos/envios/abc')).toHaveLength(1)
+    expect(screen.getByText(/Convertendo o vídeo/)).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(4000)
 
     expect(await screen.findByText('“Meu treino” publicado (2:05).')).toBeTruthy()
+    expect(chamadasDe(fetchMock, 'GET /api/v1/videos/envios/abc')).toHaveLength(2)
     const meus = screen.getByRole('list', { name: 'Seus vídeos' })
     expect(within(meus).getByText('2:05 · 360p / 720p')).toBeTruthy()
     expect(aoMudar).toHaveBeenCalledTimes(1)
@@ -101,6 +115,32 @@ describe('PublicarVideo', () => {
     await user.click(screen.getByRole('button', { name: 'Publicar' }))
     XhrFalso.ultimo.responder(422, { detail: 'O arquivo não é um vídeo válido.' })
     expect((await screen.findByRole('alert')).textContent).toBe('O arquivo não é um vídeo válido.')
+  })
+
+  it.each([
+    ['a conversão falha', [200, { id: 'abc', status: 'falhou', erro: 'Não foi possível converter o vídeo. Tente de novo.' }],
+      'Não foi possível converter o vídeo. Tente de novo.'],
+    ['o servidor reiniciou e perdeu o envio', [404, { detail: 'Envio não encontrado.' }],
+      'O servidor reiniciou durante a conversão e o envio se perdeu. Envie o vídeo de novo.'],
+  ])('mostra o erro quando %s', async (_caso, resposta, mensagem) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    mockarRotas({
+      'GET /api/v1/comunidades': () => [200, COMUNIDADES],
+      'GET /api/v1/videos/meus': () => [200, []],
+      'GET /api/v1/videos/envios/abc': () => resposta,
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<PublicarVideo onBack={() => {}} />)
+
+    await user.upload(screen.getByTestId('arquivo-video'), video())
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'sports')
+    await user.selectOptions(await screen.findByLabelText('Comunidade'), 'poli-usp')
+    await user.click(screen.getByRole('button', { name: 'Publicar' }))
+    XhrFalso.ultimo.responder(202, { id: 'abc', status: 'processando' })
+    await vi.advanceTimersByTimeAsync(4000)
+
+    expect((await screen.findByRole('alert')).textContent).toBe(mensagem)
+    expect(screen.getByRole('button', { name: 'Publicar' }).disabled).toBe(false)  // pode tentar de novo
   })
 
   it('remove um vídeo próprio só depois de confirmar', async () => {

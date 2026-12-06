@@ -8,7 +8,7 @@ const vazio = { title: '', caption: '', category: '', communityId: '', nicheId: 
 const minutos = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 // "Publicar vídeo": qualquer usuário arrasta ou escolhe um arquivo; o servidor converte
-// (360p/720p + capa), lê a duração e publica com ele como autor. Abaixo, os vídeos dele.
+// (360p/720p + capa) numa fila, lê a duração e publica com ele como autor. Abaixo, os vídeos dele.
 export default function PublicarVideo({ onBack, onCatalogoMudou = () => {} }) {
   const [arquivo, setArquivo] = useState(null)
   const [campos, setCampos] = useState(vazio)
@@ -21,6 +21,9 @@ export default function PublicarVideo({ onBack, onCatalogoMudou = () => {} }) {
   const [meus, setMeus] = useState({ status: 'carregando', itens: [] })
   const [confirmarId, setConfirmarId] = useState(null)
   const seletor = useRef(null)
+  const saida = useRef(null) // AbortController: sair da tela para de consultar a conversão
+
+  useEffect(() => () => saida.current?.abort(), [])
 
   useEffect(() => {
     let vivo = true
@@ -55,16 +58,18 @@ export default function PublicarVideo({ onBack, onCatalogoMudou = () => {} }) {
     setErro('')
     setAviso('')
     setEnvio({ fase: 'enviando', fracao: 0 })
+    saida.current = new AbortController()
     try {
       const video = await enviarVideo(arquivo, campos, (fracao) => (
         setEnvio(fracao < 1 ? { fase: 'enviando', fracao } : { fase: 'processando' })
-      ))
+      ), { sinal: saida.current.signal })
       setMeus((atual) => ({ status: 'pronto', itens: [video, ...atual.itens] }))
       setArquivo(null)
       setCampos(vazio)
       setAviso(`“${video.title}” publicado (${minutos(video.duration)}).`)
       onCatalogoMudou()
     } catch (falha) {
+      if (falha?.name === 'AbortError') return // saiu da tela; o servidor termina e publica mesmo assim
       setErro(falha.message)
     } finally {
       setEnvio(null)
@@ -147,7 +152,9 @@ export default function PublicarVideo({ onBack, onCatalogoMudou = () => {} }) {
             <progress max="1" value={envio.fracao} aria-label="Progresso do envio" />
           </p>
         )}
-        {envio?.fase === 'processando' && <p role="status">Convertendo o vídeo… isso pode levar um minuto.</p>}
+        {envio?.fase === 'processando' && (
+          <p role="status">Convertendo o vídeo no servidor… vídeos longos levam vários minutos. Deixe esta página aberta.</p>
+        )}
         {erro && <p className="videos-error" role="alert">{erro}</p>}
         {aviso && <p className="videos-notice" role="status">{aviso}</p>}
 
